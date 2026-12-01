@@ -1,10 +1,24 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Disc, Mic, Square, Trash2 } from 'lucide-react';
-import { createUuid } from '@/lib/sharing';
+import { Disc, Lock, Mic, Square, Trash2, Upload } from 'lucide-react';
+import {
+  type BoostedRecorderSession,
+  readUploadedAudioFile,
+  startBoostedAudioRecording,
+} from '@/lib/audioRecorder';
+import { createUuid, isSharedDuo } from '@/lib/sharing';
 import { AuthorBadge } from '@/components/decor/ScrapbookDecor';
-import type { BoardSharingState, ThemeMode, VoiceMemo } from '@/types/catyboard';
+import {
+  BoostableAudioPlayer,
+  VisibilityToggle,
+} from '@/components/ui/Primitives';
+import type {
+  BoardSharingState,
+  ItemVisibility,
+  ThemeMode,
+  VoiceMemo,
+} from '@/types/catyboard';
 
 interface VoiceMemoCardProps {
   entryDate: string;
@@ -15,7 +29,7 @@ interface VoiceMemoCardProps {
   onDeleteMemo: (id: string) => void;
 }
 
-const MAX_DURATION_SEC = 30;
+const MAX_DURATION_SEC = 60;
 
 export function VoiceMemoCard({
   entryDate,
@@ -26,124 +40,140 @@ export function VoiceMemoCard({
   onDeleteMemo,
 }: VoiceMemoCardProps) {
   const [title, setTitle] = useState('');
+  const [visibility, setVisibility] = useState<ItemVisibility>('shared');
   const [recording, setRecording] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const elapsedRef = useRef<number>(0);
+  const sessionRef = useRef<BoostedRecorderSession | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleRef = useRef(title);
+  const visibilityRef = useRef(visibility);
 
-  const isNight = theme === 'cozy-night';
+  useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
 
-  const cleanupHardware = () => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-  };
+  useEffect(() => {
+    visibilityRef.current = visibility;
+  }, [visibility]);
 
   useEffect(() => {
     return () => {
-      cleanupHardware();
+      sessionRef.current?.cancel();
+      sessionRef.current = null;
     };
   }, []);
 
+  const isNight = theme === 'cozy-night';
+  const isDuo = isSharedDuo(sharing);
+
   const stopRecording = () => {
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state !== 'inactive'
-    ) {
-      mediaRecorderRef.current.stop();
-    }
+    sessionRef.current?.stop();
+    sessionRef.current = null;
     setRecording(false);
   };
 
   const startRecording = async () => {
     setErrorMsg('');
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia ||
-      typeof MediaRecorder === 'undefined'
-    ) {
-      setErrorMsg('Trình duyệt hiện chưa hỗ trợ thu âm trực tiếp (cần HTTPS hoặc localhost).');
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      chunksRef.current = [];
-      elapsedRef.current = 0;
-      setElapsed(0);
-
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-
-      recorder.onstop = () => {
-        const mimeType = recorder.mimeType || 'audio/webm';
-        const blob = new Blob(chunksRef.current, { type: mimeType });
-        cleanupHardware();
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-          if (!dataUrl) return;
-          onAddMemo({
-            id: createUuid(),
-            entryDate,
-            title: title.trim() || 'Ghi âm giọng nói',
-            dataUrl,
-            durationSec: Math.max(1, elapsedRef.current),
-            authorRole: sharing.activeRole,
-            createdAt: new Date().toISOString(),
-          });
-          setTitle('');
-          setElapsed(0);
-        };
-        reader.readAsDataURL(blob);
-      };
-
-      recorder.start();
+    setElapsed(0);
+    const session = await startBoostedAudioRecording({
+      maxDurationSec: MAX_DURATION_SEC,
+      onTick: (sec) => setElapsed(sec),
+      onComplete: ({ dataUrl, durationSec }) => {
+        setRecording(false);
+        setElapsed(0);
+        sessionRef.current = null;
+        onAddMemo({
+          id: createUuid(),
+          entryDate,
+          title: titleRef.current.trim() || 'Ghi âm giọng nói',
+          dataUrl,
+          durationSec,
+          visibility: isDuo ? visibilityRef.current : 'shared',
+          authorRole: sharing.activeRole,
+          createdAt: new Date().toISOString(),
+        });
+        setTitle('');
+      },
+      onError: (msg) => {
+        setRecording(false);
+        setErrorMsg(msg);
+      },
+    });
+    if (session) {
+      sessionRef.current = session;
       setRecording(true);
-      timerRef.current = setInterval(() => {
-        elapsedRef.current += 1;
-        setElapsed(elapsedRef.current);
-        if (elapsedRef.current >= MAX_DURATION_SEC) {
-          stopRecording();
-        }
-      }, 1000);
-    } catch {
-      cleanupHardware();
-      setErrorMsg('Chưa có quyền Micro — hãy cấp quyền micro trên trình duyệt để thu âm nhé!');
     }
+  };
+
+  const handleUploadAudioFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setErrorMsg('');
+    setUploading(true);
+    try {
+      const result = await readUploadedAudioFile(file);
+      if (!result.ok) {
+        setErrorMsg(result.reason);
+        return;
+      }
+      onAddMemo({
+        id: createUuid(),
+        entryDate,
+        title: title.trim() || result.suggestedTitle,
+        dataUrl: result.dataUrl,
+        durationSec: result.durationSec,
+        visibility: isDuo ? visibility : 'shared',
+        authorRole: sharing.activeRole,
+        createdAt: new Date().toISOString(),
+      });
+      setTitle('');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const formatDurationLabel = (sec: number) => {
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}p${s > 0 ? `${String(s).padStart(2, '0')}s` : ''}`;
   };
 
   return (
     <div
-      className={`rounded-3xl border-2 p-4 shadow-sm ${
+      className={`stationery-card rounded-2xl border p-4 ${
         isNight
-          ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
-          : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
+          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
       }`}
     >
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-[#b95567] text-white">
-            <Mic className="h-4 w-4" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#B86B4B]/15 text-[#B86B4B]">
+            <Mic className="h-4 w-4" strokeWidth={1.75} />
           </div>
-          <h3 className="text-xs font-extrabold">Ghi âm giọng nói (30s)</h3>
+          <div>
+            <h3 className="text-xs font-bold">Ghi âm & Tệp âm thanh</h3>
+            <p className="text-[10px] opacity-65">
+              Thu trực tiếp (đã tăng âm rõ nét) hoặc tải tệp MP3/M4A/WAV lên tới
+              10MB
+            </p>
+          </div>
         </div>
+        <VisibilityToggle
+          value={visibility}
+          onChange={setVisibility}
+          isDuo={isDuo}
+          theme={theme}
+          compact
+        />
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -151,36 +181,62 @@ export function VoiceMemoCard({
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Tên cuộn băng (vd: Chúc ngủ ngon, Góc mưa tối nay...)"
-          className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+          placeholder="Tên cuộn băng hoặc bài nhắn gửi..."
+          className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none transition ${
             isNight
-              ? 'border-[#5e4635] bg-[#3a2c22] text-[#f4e8d6] placeholder:text-[#baa58f]'
-              : 'border-[#d9c2a2] bg-white text-[#382619] placeholder:text-[#8f755e]'
+              ? 'border-[#383028] bg-[#25201B] text-[#F2ECE4] placeholder:text-[#8E8377] focus:border-[#B86B4B]'
+              : 'border-[#E2D7C7] bg-white text-[#2C2520] placeholder:text-[#9A8E82] focus:border-[#B86B4B]'
           }`}
         />
 
-        {recording ? (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {recording ? (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#B8524B] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs animate-pulse sm:flex-none"
+            >
+              <Square className="h-3.5 w-3.5 fill-white" />
+              Dừng ({elapsed}s/{MAX_DURATION_SEC}s)
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void startRecording()}
+              disabled={uploading}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#B86B4B] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#A35C3E] disabled:opacity-50 sm:flex-none"
+            >
+              <Mic className="h-3.5 w-3.5" strokeWidth={1.75} /> Thu âm
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={stopRecording}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#b54852] px-4 py-2 text-xs font-extrabold text-white shadow-xs animate-pulse"
+            disabled={recording || uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+              isNight
+                ? 'border-[#383028] bg-[#26211D] text-[#E6DDD2] hover:bg-[#312B25]'
+                : 'border-[#E2D7C7] bg-[#F5EFE6] text-[#4A3E34] hover:bg-[#EBE2D5]'
+            }`}
           >
-            <Square className="h-3.5 w-3.5 fill-white" />
-            Dừng thu ({elapsed}s/{MAX_DURATION_SEC}s)
+            <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>{uploading ? 'Đang tải...' : 'Tải tệp'}</span>
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void startRecording()}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#b95567] px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#9f4555]"
-          >
-            <Mic className="h-3.5 w-3.5" /> Bắt đầu thu âm
-          </button>
-        )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm"
+            onChange={handleUploadAudioFile}
+            className="hidden"
+          />
+        </div>
       </div>
 
       {errorMsg && (
-        <p className="mt-2 text-[11px] font-semibold text-[#c54650]">{errorMsg}</p>
+        <p className="mt-2 text-[11px] font-medium text-[#C54C46]">
+          {errorMsg}
+        </p>
       )}
 
       {memos.length > 0 && (
@@ -188,29 +244,39 @@ export function VoiceMemoCard({
           {memos.map((memo) => (
             <div
               key={memo.id}
-              className={`rounded-2xl border p-2.5 ${
+              className={`rounded-xl border p-2.5 ${
                 isNight
-                  ? 'border-[#584231] bg-[#36281f]'
-                  : 'border-[#e0ccb0] bg-[#f4ead8]'
+                  ? 'border-[#342D27] bg-[#25201B]'
+                  : 'border-[#EAE0D2] bg-white'
               }`}
             >
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-                  <Disc className="h-3.5 w-3.5 text-[#b57a29]" />
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                  <Disc
+                    className="h-3.5 w-3.5 text-[#B86B4B]"
+                    strokeWidth={1.75}
+                  />
                   <span>{memo.title}</span>
-                  <span className="text-[10px] opacity-70">({memo.durationSec}s)</span>
+                  <span className="text-[10px] opacity-65">
+                    ({formatDurationLabel(memo.durationSec)})
+                  </span>
+                  {memo.visibility === 'solo' && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#B86B4B]/15 px-2 py-0.5 text-[10px] font-semibold text-[#B86B4B]">
+                      <Lock className="h-2.5 w-2.5" /> Riêng tư
+                    </span>
+                  )}
                   <AuthorBadge sharing={sharing} role={memo.authorRole} />
                 </div>
                 <button
                   type="button"
                   onClick={() => onDeleteMemo(memo.id)}
                   aria-label="Xóa băng thu âm"
-                  className="rounded p-1 text-[#b54852] opacity-70 hover:opacity-100"
+                  className="rounded-lg p-1 text-[#B8524B] opacity-65 hover:opacity-100"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               </div>
-              <audio controls src={memo.dataUrl} className="h-8 w-full" />
+              <BoostableAudioPlayer src={memo.dataUrl} theme={theme} />
             </div>
           ))}
         </div>

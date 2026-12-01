@@ -11,13 +11,24 @@ import {
   toLocalDateKey,
 } from '../src/lib/date.ts';
 import {
+  applySharingSyncMetaToDecor,
   buildInviteUrl,
   createDefaultSharing,
   createUuid,
+  decodeFinanceMoodMeta,
+  decodePhotoReactionsWithVisibility,
+  decodeReminderCategoryMeta,
+  decodeVoiceTitleWithVisibility,
   DEFAULT_BOARD_TITLE,
+  encodeFinanceMoodMeta,
+  encodePhotoReactionsWithVisibility,
+  encodeReminderCategoryMeta,
+  encodeVoiceTitleWithVisibility,
   extractInviteCodeFromInput,
+  extractSharingSyncMetaFromDecor,
   getMemberNickname,
   inviteSecondPerson,
+  isItemVisibleToViewer,
   isOpenInviteEmail,
   isSharedDuo,
   isUuid,
@@ -54,6 +65,7 @@ import {
   recordRateLimitFailure,
   resetRateLimit,
   rotateNotesPinEncryption,
+  validateAudioFile,
   validateBackupPayload,
   validateImageFile,
   validateSafeHttpUrl,
@@ -68,8 +80,22 @@ import {
   extractCapsulesFromNotes,
   isCapsuleNote,
   isPureCapsuleNote,
+  MYSTERY_PILLS,
   parseCapsuleStyle,
+  pickMysteryPill,
 } from '../src/lib/capsules.ts';
+import {
+  decodeCatOutfitToken,
+  encodeCatOutfitToken,
+  getCatOutfitFromProfile,
+  randomizeCatOutfit,
+  WARDROBE_ITEMS,
+  withUpdatedCatOutfit,
+} from '../src/lib/catWardrobe.ts';
+import {
+  rehydrateOutboxOpMedia,
+  stripOutboxOpMedia,
+} from '../src/lib/outbox.ts';
 
 test('parseMusicUrl parses YouTube watch, short, live, and playlist links', () => {
   const watch = parseMusicUrl('https://www.youtube.com/watch?v=jfKfPfyJRdk');
@@ -781,4 +807,219 @@ test('Open invite links, URL/code extraction, and cloud pending invite state wor
   assert.equal(waitingForPartner.pendingInvite?.inviteeEmail, OPEN_INVITE_EMAIL);
   assert.equal(isOpenInviteEmail(waitingForPartner.pendingInvite?.inviteeEmail), true);
   assert.equal(isOpenInviteEmail('her@gmail.com'), false);
+});
+
+test('Mystery Pills (Bốc mù / Ngựa) provide rich blank-capsule fallbacks cleanly', () => {
+  assert.ok(MYSTERY_PILLS.length >= 10);
+  // Contains playful/mischievous ("Thuốc độc") and soothing ("Thuốc cảm", "Thuốc xoa dịu") pills
+  assert.ok(MYSTERY_PILLS.some((p) => /thuốc độc/i.test(p.title)));
+  assert.ok(MYSTERY_PILLS.some((p) => /thuốc cảm|xoa dịu/i.test(p.title)));
+
+  const chaotic = pickMysteryPill({ chaoticMix: true });
+  assert.ok(chaotic.title.length > 3);
+  assert.ok(chaotic.content.length > 10);
+
+  const sadMatched = pickMysteryPill({ preferredPrescription: 'sad' });
+  assert.equal(sadMatched.prescriptionId, 'sad');
+});
+
+test('Cat Wardrobe 45-degree closet encodes, decodes, and updates Cat 1 & Cat 2 outfits losslessly', () => {
+  assert.ok(WARDROBE_ITEMS.length >= 45);
+  assert.ok(WARDROBE_ITEMS.some((i) => i.styleTag === 'masc'));
+  assert.ok(WARDROBE_ITEMS.some((i) => i.styleTag === 'fem'));
+  assert.ok(WARDROBE_ITEMS.some((i) => i.styleTag === 'unisex'));
+
+  const customOutfit1 = {
+    head: 'beret',
+    face: 'round-glasses',
+    body: 'floral-dress',
+    neck: 'pearl-collar',
+    prop: 'tulip-bouquet',
+    furHex: '#f7dce2',
+  };
+  const customOutfit2 = {
+    head: 'cap',
+    face: 'sunglasses',
+    body: 'tuxedo',
+    neck: 'bowtie',
+    prop: 'iced-coffee',
+    furHex: '#3d3c42',
+  };
+
+  const tok1 = encodeCatOutfitToken(1, customOutfit1);
+  assert.deepEqual(decodeCatOutfitToken(tok1, 1), customOutfit1);
+
+  let decor = withUpdatedCatOutfit(['steaming-mug', 'fairy-lights'], 1, customOutfit1);
+  decor = withUpdatedCatOutfit(decor, 2, customOutfit2);
+
+  assert.ok(decor.includes('steaming-mug'));
+  assert.deepEqual(getCatOutfitFromProfile({ activeDecor: decor }, 1), customOutfit1);
+  assert.deepEqual(getCatOutfitFromProfile({ activeDecor: decor }, 2), customOutfit2);
+
+  const randomFit = randomizeCatOutfit('#f2c089');
+  assert.equal(randomFit.furHex, '#f2c089');
+  assert.ok(typeof randomFit.body === 'string');
+});
+
+test('Backward-compatible Cloud Metadata Codecs preserve cancelled reminders & solo visibility', () => {
+  // 1. Reminder category + cancelled + solo
+  const remEncoded = encodeReminderCategoryMeta('work', true, 'solo');
+  const remDecoded = decodeReminderCategoryMeta(remEncoded);
+  assert.equal(remDecoded.category, 'work');
+  assert.equal(remDecoded.cancelled, true);
+  assert.equal(remDecoded.visibility, 'solo');
+
+  const remPlain = decodeReminderCategoryMeta('self-care');
+  assert.equal(remPlain.category, 'self-care');
+  assert.equal(remPlain.cancelled, false);
+  assert.equal(remPlain.visibility ?? 'shared', 'shared');
+
+  // 2. Finance moodTag + solo
+  const finEncoded = encodeFinanceMoodMeta('treat', 'solo');
+  const finDecoded = decodeFinanceMoodMeta(finEncoded);
+  assert.equal(finDecoded.moodTag, 'treat');
+  assert.equal(finDecoded.visibility, 'solo');
+
+  // 3. Photo reactions + solo
+  const photoEncoded = encodePhotoReactionsWithVisibility(['❤️', '🐾'], 'solo');
+  const photoDecoded = decodePhotoReactionsWithVisibility(photoEncoded);
+  assert.deepEqual(photoDecoded.reactions, ['❤️', '🐾']);
+  assert.equal(photoDecoded.visibility, 'solo');
+
+  // 4. Voice title + solo
+  const voiceEncoded = encodeVoiceTitleWithVisibility('Bản nhạc riêng', 'solo');
+  const voiceDecoded = decodeVoiceTitleWithVisibility(voiceEncoded);
+  assert.equal(voiceDecoded.title, 'Bản nhạc riêng');
+  assert.equal(voiceDecoded.visibility, 'solo');
+});
+
+test('Co-Owners Sync Scope (from_join_onward vs all_history) and solo item visibility filter accurately', () => {
+  const joinTimestamp = '2026-12-01T10:00:00.000Z';
+  const decorWithBoundary = applySharingSyncMetaToDecor(
+    ['steaming-mug'],
+    'from_join_onward',
+    joinTimestamp
+  );
+  const extracted = extractSharingSyncMetaFromDecor(decorWithBoundary);
+  assert.equal(extracted.syncScope, 'from_join_onward');
+  assert.equal(extracted.sharedSince, joinTimestamp);
+
+  const duoAsPartner = {
+    ...inviteSecondPerson(createDefaultSharing('owner@a.com'), 'partner@b.com', {
+      syncScope: 'from_join_onward',
+      sharedSince: joinTimestamp,
+    }),
+    activeRole: 'partner' as const,
+  };
+
+  // Pre-join item by owner -> hidden from partner when syncScope === 'from_join_onward'
+  assert.equal(
+    isItemVisibleToViewer(
+      {
+        authorRole: 'owner',
+        visibility: 'shared',
+        createdAt: '2026-11-25T08:00:00.000Z',
+      },
+      duoAsPartner,
+      { activeDecor: decorWithBoundary }
+    ),
+    false
+  );
+
+  // Post-join shared item by owner -> visible to partner
+  assert.equal(
+    isItemVisibleToViewer(
+      {
+        authorRole: 'owner',
+        visibility: 'shared',
+        createdAt: '2026-12-01T12:30:00.000Z',
+      },
+      duoAsPartner,
+      { activeDecor: decorWithBoundary }
+    ),
+    true
+  );
+
+  // Post-join SOLO item by owner -> hidden from partner, visible to owner
+  const soloPostJoin = {
+    authorRole: 'owner' as const,
+    visibility: 'solo' as const,
+    createdAt: '2026-12-01T14:00:00.000Z',
+  };
+  assert.equal(
+    isItemVisibleToViewer(soloPostJoin, duoAsPartner, {
+      activeDecor: decorWithBoundary,
+    }),
+    false
+  );
+  assert.equal(
+    isItemVisibleToViewer(
+      soloPostJoin,
+      { ...duoAsPartner, activeRole: 'owner' },
+      { activeDecor: decorWithBoundary }
+    ),
+    true
+  );
+});
+
+test('Outbox v2 strips heavy base64 media & rehydrates cleanly, and validateAudioFile guards uploads', () => {
+  const photoId = createUuid();
+  const rawPhotoOp = {
+    id: `photo-${photoId}`,
+    kind: 'upsert_photo' as const,
+    queuedAt: 1700000000000,
+    photo: {
+      id: photoId,
+      entryDate: '2026-12-01',
+      dataUrl: 'data:image/webp;base64,HEAVY_IMAGE_BYTES',
+      caption: 'Không bao giờ bị reset caption',
+      washiStyle: 'mint-gingham' as const,
+      rotationDeg: -1.5,
+      isCover: true,
+      comments: [
+        {
+          id: '__polaroid_back_voice__',
+          text: 'data:audio/mpeg;base64,HEAVY_MP3_BYTES',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+      createdAt: '2026-12-01T10:00:00.000Z',
+    },
+  };
+
+  const slimOp = stripOutboxOpMedia(rawPhotoOp);
+  assert.equal(slimOp.kind, 'upsert_photo');
+  if (slimOp.kind === 'upsert_photo') {
+    assert.equal(slimOp.photo.dataUrl, '');
+    assert.equal(slimOp.photo.comments?.[0].text, '__idb_audio__');
+    assert.equal(slimOp.photo.caption, 'Không bao giờ bị reset caption');
+  }
+
+  const restoredOp = rehydrateOutboxOpMedia(slimOp);
+  assert.equal(restoredOp.kind, 'upsert_photo');
+  if (restoredOp.kind === 'upsert_photo') {
+    assert.equal(restoredOp.photo.dataUrl, 'data:image/webp;base64,HEAVY_IMAGE_BYTES');
+    assert.equal(
+      restoredOp.photo.comments?.[0].text,
+      'data:audio/mpeg;base64,HEAVY_MP3_BYTES'
+    );
+  }
+
+  // Audio upload validation: allows MP3/M4A/WAV/OGG up to 10MB, blocks >10MB & non-audio files
+  assert.equal(
+    validateAudioFile({ type: 'audio/mpeg', name: 'song.mp3', size: 4 * 1024 * 1024 }).ok,
+    true
+  );
+  assert.equal(
+    validateAudioFile({ type: '', name: 'voice_memo.m4a', size: 2 * 1024 * 1024 }).ok,
+    true
+  );
+  assert.equal(
+    validateAudioFile({ type: 'audio/mpeg', name: 'huge.mp3', size: 12 * 1024 * 1024 }).ok,
+    false
+  );
+  assert.equal(
+    validateAudioFile({ type: 'application/javascript', name: 'evil.js', size: 1024 }).ok,
+    false
+  );
 });

@@ -229,14 +229,14 @@ export function SyncSettingsModal({
       onClick={onClose}
     >
       <div
-        className="my-auto w-full max-w-xl rounded-3xl border-2 border-[#c89d6d] bg-[#faf3e3] p-5 text-[#382619] shadow-2xl"
+        className="my-auto w-full max-w-xl rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-5 text-[#2C2520] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-extrabold">Cài đặt</h2>
+            <h2 className="text-base font-bold">Cài đặt hệ thống</h2>
             {isDevUser && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#4a3425] px-2.5 py-0.5 text-[10px] font-extrabold text-[#ffd978]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#2C2520] px-2.5 py-0.5 text-[10px] font-bold text-[#F5D28C]">
                 <Wrench className="h-3 w-3" /> DEV ADMIN
               </span>
             )}
@@ -244,29 +244,29 @@ export function SyncSettingsModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[#efe2cc] p-2 hover:bg-[#e4d2b6]"
+            className="rounded-full bg-[#F2ECE1] p-2 hover:bg-[#E8DFD0]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
         <div className="max-h-[75vh] space-y-4 overflow-y-auto pr-1">
           {/* Active User Account */}
-          <section className="rounded-2xl border border-[#dfcba9] bg-white/85 p-4">
+          <section className="rounded-2xl border border-[#E6DDD0] bg-white p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide">
-                <Cloud className="h-4 w-4 text-[#3d7c57]" />
-                Tài khoản
+              <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide">
+                <Cloud className="h-4 w-4 text-[#487A58]" strokeWidth={1.75} />
+                Tài khoản & Đồng bộ
               </h3>
-              <span className="rounded-full bg-[#efe5d2] px-2.5 py-0.5 text-[10px] font-bold">
+              <span className="rounded-full bg-[#F5EFE6] px-2.5 py-0.5 text-[10px] font-semibold">
                 {syncStatus}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#eef7f0] p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F2F8F4] p-3 text-xs">
               <div>
-                <div className="text-[11px] opacity-75">Email:</div>
-                <div className="font-extrabold text-[#214f2d]">
+                <div className="text-[11px] opacity-75">Email đăng nhập:</div>
+                <div className="font-bold text-[#234A30]">
                   {userEmail || 'Tài khoản cá nhân'}
                 </div>
               </div>
@@ -274,7 +274,7 @@ export function SyncSettingsModal({
                 <button
                   type="button"
                   onClick={() => void onSyncNow()}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#3d7c57] px-3 py-1.5 font-bold text-white hover:bg-[#316647]"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#487A58] px-3 py-1.5 font-semibold text-white hover:bg-[#3B6649]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" /> Đồng bộ
                 </button>
@@ -288,12 +288,23 @@ export function SyncSettingsModal({
                     onClose();
                     void onSignOut();
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 font-bold text-[#9d3741] shadow-2xs hover:bg-[#fde8ea]"
+                  className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 font-semibold text-[#B8524B] shadow-2xs hover:bg-[#FCE8E6]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   {confirmSignOutUnsynced ? 'Vẫn đăng xuất' : 'Đăng xuất'}
                 </button>
               </div>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-[#6E6359]">
+              <span className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5">
+                Local-First Outbox v2
+              </span>
+              <span className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5">
+                Supabase Realtime + RLS
+              </span>
+              <span className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5">
+                Drizzle ORM + Better Auth Layer
+              </span>
             </div>
             {confirmSignOutUnsynced && pendingOutboxCount > 0 && (
               <p className="mt-2 rounded-xl bg-[#fff3cd] px-3 py-2 text-[11px] font-bold text-[#755118]">

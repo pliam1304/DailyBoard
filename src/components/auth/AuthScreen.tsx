@@ -260,38 +260,32 @@ export function AuthScreen({
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#efe4d2] p-4 text-[#382619]">
-      <div className="corkboard-surface relative w-full max-w-md rounded-[32px] border-[8px] border-[#b68655] p-6 shadow-2xl">
+    <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2] p-4 text-[#2C2520]">
+      <div className="stationery-card relative w-full max-w-md rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-6 shadow-xl">
         <WashiTape
           style="mint-gingham"
           className="-top-3 absolute left-1/2 -translate-x-1/2"
         />
-        <PuffyHeartSticker color="sky" size={24} className="absolute right-5 top-4" />
-        <PressedFlower className="absolute bottom-3 right-4 opacity-85" />
+        <PuffyHeartSticker color="sky" size={20} className="absolute right-5 top-4" />
+        <PressedFlower className="absolute bottom-3 right-4 opacity-75" />
 
         {/* Header */}
         <div className="mb-5 flex flex-col items-center text-center">
-          <PuffyWord
-            text={(
-              invitePreview?.boardTitle ||
-              boardTitle ||
-              DEFAULT_BOARD_TITLE
-            )
-              .toUpperCase()
-              .slice(0, 10)}
-          />
-          <p className="mt-2 text-xs font-bold text-[#5c422c]">
-            Nhật ký & ảnh mỗi ngày
+          <h1 className="text-xl font-bold tracking-tight text-[#2C2520]">
+            {invitePreview?.boardTitle || boardTitle || DEFAULT_BOARD_TITLE}
+          </h1>
+          <p className="mt-1 text-xs text-[#786E65]">
+            Không gian nhật ký, Polaroid & Lofi mỗi ngày
           </p>
           {inviteCode && (
-            <div className="mt-3 w-full rounded-2xl border-2 border-[#7eb7e6] bg-[#eef7fe] p-3 text-left text-xs text-[#194063] shadow-xs">
+            <div className="mt-3 w-full rounded-2xl border border-[#BFD6EA] bg-[#F2F7FC] p-3 text-left text-xs text-[#1E3F5E]">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-extrabold">
-                  <Users className="h-4 w-4 shrink-0 text-[#2e6da4]" />
+                <div className="flex items-center gap-1.5 font-bold">
+                  <Users className="h-4 w-4 shrink-0 text-[#3A6B99]" />
                   <span>
                     {invitePreview
-                      ? `${invitePreview.inviterNickname} mời bạn vào bảng "${invitePreview.boardTitle}"`
-                      : `Lời mời tham gia bảng chung (${inviteCode})`}
+                      ? `${invitePreview.inviterNickname} mời bạn đồng sở hữu bảng "${invitePreview.boardTitle}"`
+                      : `Lời mời tham gia không gian chung (${inviteCode})`}
                   </span>
                 </div>
                 {onDismissInvite && (
@@ -305,19 +299,19 @@ export function AuthScreen({
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#2c5478]">
+              <p className="mt-1 text-[11px] leading-relaxed text-[#2F5375]">
                 {invitePreview?.inviteeEmailHint
                   ? `Đăng nhập hoặc tạo tài khoản bằng email ${invitePreview.inviteeEmailHint} để vào thẳng bảng chung.`
-                  : 'Đăng nhập hoặc tạo tài khoản mới bên dưới để vào thẳng bảng chung của 2 người.'}
+                  : 'Đăng nhập hoặc tạo tài khoản mới bên dưới để vào thẳng không gian chung của 2 người.'}
               </p>
             </div>
           )}
         </div>
 
         {/* Auth Card */}
-        <div className="paper-cream-torn rounded-3xl border-2 border-[#c69d70] p-5 shadow-md">
+        <div className="rounded-2xl border border-[#EAE0D2] bg-white p-5">
           {mode !== 'verify_otp' && mode !== 'forgot_password' && (
-            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#efe3cf] p-1">
+            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F5EFE6] p-1">
               <button
                 type="button"
                 onClick={() => {
@@ -325,10 +319,10 @@ export function AuthScreen({
                   setErrorMsg('');
                   setInfoMsg('');
                 }}
-                className={`rounded-xl py-2 text-xs font-extrabold transition ${
+                className={`rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'login'
-                    ? 'bg-[#3a75a8] text-white shadow-xs'
-                    : 'text-[#5b432f] hover:bg-white/60'
+                    ? 'bg-[#B86B4B] text-white shadow-2xs'
+                    : 'text-[#5C5045] hover:bg-white/70'
                 }`}
               >
                 Đăng nhập
@@ -340,10 +334,10 @@ export function AuthScreen({
                   setErrorMsg('');
                   setInfoMsg('');
                 }}
-                className={`rounded-xl py-2 text-xs font-extrabold transition ${
+                className={`rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'signup'
-                    ? 'bg-[#3d7c57] text-white shadow-xs'
-                    : 'text-[#5b432f] hover:bg-white/60'
+                    ? 'bg-[#487A58] text-white shadow-2xs'
+                    : 'text-[#5C5045] hover:bg-white/70'
                 }`}
               >
                 Tạo tài khoản

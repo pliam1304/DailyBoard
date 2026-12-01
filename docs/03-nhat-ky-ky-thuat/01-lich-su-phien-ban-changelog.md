@@ -8,6 +8,14 @@ Tài liệu tổng hợp lịch sử phát triển thực tế của dự án **
 
 ## 1. Các Cột Mốc Phát Triển Chính
 
+### Mốc 6 — Controlled Modular Rebuild v2: Warm Stationery UI, Tủ Đồ Mèo 45°, Audio Upload, Co-Owners & Drizzle/Better Auth (`2026-12-01`)
+- **Thiết kế Warm Stationery × Soft Bento & Mobile UX:** Chuyển sang bảng màu giấy ấm `#FAF7F2` / `#141210`, viền mảnh `1px`, font `Be Vietnam Pro`, tách `AppTopBar` 1 hàng + `MobileDock` nổi có nút `+` Quick Add và `BottomSheet`.
+- **Sửa triệt để lỗi đồng bộ & chú thích Polaroid:** Tuần tự hóa `flushOutboxToSupabase`, tách binary khỏi `localStorage` (`Outbox v2`), cập nhật không ghi đè `author_id` tránh lỗi trigger khi thành viên thứ 2 sửa chú thích, giữ bản nháp khi chuyển ứng dụng (`visibilitychange`).
+- **Nhắc việc nâng cấp:** Hỗ trợ **ấn giữ (`420ms`)** hoặc bấm bút chì để sửa giờ/nội dung tại chỗ; thêm **chốt chặn hoàn thành trước giờ hẹn** (chuyển sang *Hủy lịch hẹn*, *Đổi giờ* hoặc *Vẫn hoàn thành sớm*).
+- **Âm thanh thực tế, Thuốc bốc mù & Tải tệp âm thanh:** Nâng cấp tiếng mưa đa lớp tách bỏ dải ù gió + tiếng mèo thở gừ tự nhiên; cho phép thả viên nang trống tự sinh *Thuốc độc 😈 / Thuốc cảm / Thuốc xoa dịu*; khuếch đại âm lượng thu mic Web Audio + nút `1.8x` và cho phép **tải tệp âm thanh (`MP3/M4A/WAV/OGG` tới 10MB)** lên cả Ghi âm lẫn mặt sau ảnh Polaroid (`daily-audio` bucket).
+- **Tủ đồ cho mèo góc soi gương 45° (`CatWardrobeModal`):** 47+ trang phục nam/nữ/unisex trên 5 khe đồ, phản chiếu trực tiếp mặt trước trong gương vòm và đồng bộ đám mây.
+- **Đồng sở hữu ngang quyền (Co-Owners), Phạm vi đồng bộ & Tầng Drizzle ORM + Better Auth:** Cả 2 thành viên ngang quyền, chọn *Chia sẻ toàn bộ lịch sử* hoặc *Chỉ đồng bộ từ lúc tham gia* (`sharedSince`), nút hiển thị *Chung / Chỉ mình tôi* cho từng mục; bổ sung `BoardRepository`, schema **Drizzle ORM** (`src/db/schema.ts`) và **Better Auth** (`src/lib/auth.ts`) cùng Vercel Analytics & Speed Insights.
+
 ### Mốc 5 — Chia Sẻ Link Mở 2 Người & Dynamic OG Image (`2026-11-27`)
 - **`ebdcf34`** `fix(sharing): enable open invite links and seamless signup/login join for 2-person boards`
   - Cho phép tạo **Link mời mở** (`open@invite.local`) không bắt buộc biết trước email, thêm xem trước lời mời (`preview_board_invitation`), ô nhập mã tham gia trực tiếp cho iOS PWA, bảo toàn `?invite=` qua Gmail redirect và nút đổi tài khoản khi test trên cùng trình duyệt.

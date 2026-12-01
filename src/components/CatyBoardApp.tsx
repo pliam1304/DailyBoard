@@ -1,47 +1,30 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Cloud,
-  Disc3,
-  Download,
-  EyeOff,
-  Flame,
   Heart,
   History,
   LayoutGrid,
   Lock,
-  Moon,
-  MoonStar,
-  Music,
   NotebookPen,
   RotateCcw,
-  Search,
-  Settings,
   Shield,
-  SkipForward,
-  Square,
-  Sun,
   Unlock,
-  UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import type { RealtimeChannel, User } from '@supabase/supabase-js';
-import {
-  formatDisplayDateVi,
-  formatShortDate,
-  formatVnd,
-  shiftDateKey,
-  toLocalDateKey,
-} from '@/lib/date';
-import { calculateStreakDetails } from '@/lib/prompts';
+import { ambientEngine } from '@/lib/audio';
+import { BoardRepository } from '@/lib/boardRepository';
 import { isPureCapsuleNote } from '@/lib/capsules';
+import {
+  getCatOutfitFromProfile,
+  withUpdatedCatOutfit,
+} from '@/lib/catWardrobe';
+import { formatShortDate, formatVnd, toLocalDateKey } from '@/lib/date';
+import { type OutboxOp } from '@/lib/outbox';
+import { calculateStreakDetails } from '@/lib/prompts';
 import { registerServiceWorker, sendLocalNotification } from '@/lib/pwa';
 import {
   computeFishPoints,
@@ -49,24 +32,6 @@ import {
   pickThrowbackPhoto,
   type SearchHit,
 } from '@/lib/search';
-import { enqueueOutboxOp, type OutboxOp } from '@/lib/outbox';
-import {
-  buildInviteUrl,
-  createUuid,
-  DEFAULT_BOARD_TITLE,
-  DEFAULT_OWNER_NICKNAME,
-  extractInviteCodeFromInput,
-  getMemberHeart,
-  getMemberNickname,
-  HEART_BADGE_META,
-  inviteSecondPerson,
-  isSharedDuo,
-  loadPendingInviteCode,
-  renameMember,
-  revertToSoloBoard,
-  savePendingInviteCode,
-  shouldAutoJoinPendingInvite,
-} from '@/lib/sharing';
 import {
   checkRateLimit,
   DEV_ADMIN_PASSWORD_HASH,
@@ -76,6 +41,25 @@ import {
   resetRateLimit,
   verifyJournalPin,
 } from '@/lib/security';
+import {
+  applySharingSyncMetaToDecor,
+  buildInviteUrl,
+  createUuid,
+  DEFAULT_BOARD_TITLE,
+  DEFAULT_OWNER_NICKNAME,
+  extractInviteCodeFromInput,
+  extractSharingSyncMetaFromDecor,
+  getMemberHeart,
+  getMemberNickname,
+  inviteSecondPerson,
+  isItemVisibleToViewer,
+  isSharedDuo,
+  loadPendingInviteCode,
+  renameMember,
+  revertToSoloBoard,
+  savePendingInviteCode,
+  shouldAutoJoinPendingInvite,
+} from '@/lib/sharing';
 import {
   createEmptyStore,
   createFreshAccountStore,
@@ -90,39 +74,49 @@ import {
   scheduleSaveStore,
   setActiveLocalUserEmail,
 } from '@/lib/storage';
-import {
-  acceptCloudInvitation,
-  applyRealtimeDelta,
-  createCloudInvitation,
-  ensureCloudBoard,
-  fetchPendingInvitesForMe,
-  flushOutboxToSupabase,
-  getSupabaseClient,
-  previewCloudInvitation,
-  pullStoreFromSupabase,
-  pushStoreToSupabase,
-  removePartnerInCloud,
-  revokeCloudInvitation,
-  subscribeBoardRealtime,
-  syncMemberNicknamesToSupabase,
-  type InvitationPreview,
-  type OnlineMemberPresence,
+import type {
+  InvitationPreview,
+  OnlineMemberPresence,
 } from '@/lib/supabaseSync';
 import { AuthScreen, type SignupPayload } from '@/components/auth/AuthScreen';
-import { CatCompanion } from '@/components/cat/CatCompanion';
-import { FocusPomodoroCard } from '@/components/cat/FocusPomodoroCard';
-import { LofiPlayer } from '@/components/music/LofiPlayer';
+import { DailyPromptCard } from '@/components/board/DailyPromptCard';
+import { FinancePanel } from '@/components/board/FinancePanel';
+import { NotesAndLetters } from '@/components/board/NotesAndLetters';
 import { PolaroidGallery } from '@/components/board/PolaroidGallery';
 import {
   QuickCheckinCard,
   type QuickComposerKind,
 } from '@/components/board/QuickCheckinCard';
-import { DailyPromptCard } from '@/components/board/DailyPromptCard';
-import { NotesAndLetters } from '@/components/board/NotesAndLetters';
-import { VoiceMemoCard } from '@/components/board/VoiceMemoCard';
 import { RemindersPanel } from '@/components/board/RemindersPanel';
-import { FinancePanel } from '@/components/board/FinancePanel';
+import { VoiceMemoCard } from '@/components/board/VoiceMemoCard';
 import { MiniCapsuleJarCard } from '@/components/capsule/MiniCapsuleJarCard';
+import { CatCompanion } from '@/components/cat/CatCompanion';
+import { FocusPomodoroCard } from '@/components/cat/FocusPomodoroCard';
+import { AppTopBar } from '@/components/layout/AppTopBar';
+import { MobileDock, type DockTab } from '@/components/layout/MobileDock';
+import { LofiPlayer } from '@/components/music/LofiPlayer';
+import type {
+  BoardInvitation,
+  BoardTexture,
+  CatDecorId,
+  CatMood,
+  CatOutfit,
+  CatyStoreData,
+  CloudConfig,
+  DayPhoto,
+  FinanceEntry,
+  HeartColor,
+  MemberRole,
+  MusicTrack,
+  NoteItem,
+  ReminderItem,
+  SavingGoal,
+  SyncScopeMode,
+  ThemeMode,
+  UserProfile,
+  VoiceMemo,
+  WeatherType,
+} from '@/types/catyboard';
 
 const SearchCommandModal = dynamic(
   () =>
@@ -185,34 +179,15 @@ const LetGoBonfireModal = dynamic(
     ),
   { ssr: false }
 );
-import {
-  PressedFlower,
-  PuffyHeartSticker,
-  PuffyWord,
-} from '@/components/decor/ScrapbookDecor';
-import { ambientEngine } from '@/lib/audio';
-import type {
-  BoardInvitation,
-  BoardTexture,
-  CatDecorId,
-  CatMood,
-  CatyStoreData,
-  CloudConfig,
-  DayPhoto,
-  FinanceEntry,
-  HeartColor,
-  MemberRole,
-  MusicTrack,
-  NoteItem,
-  ReminderItem,
-  SavingGoal,
-  ThemeMode,
-  UserProfile,
-  VoiceMemo,
-  WeatherType,
-} from '@/types/catyboard';
+const CatWardrobeModal = dynamic(
+  () =>
+    import('@/components/cat/CatWardrobeModal').then(
+      (m) => m.CatWardrobeModal
+    ),
+  { ssr: false }
+);
 
-type BoardTab = 'overview' | 'memories' | 'planner' | 'music';
+type BoardTab = DockTab;
 type PlannerSection = 'all' | 'reminders' | 'finance' | 'notes';
 
 const SURFACE_CLASS_BY_TEXTURE: Record<BoardTexture, string> = {
@@ -223,30 +198,45 @@ const SURFACE_CLASS_BY_TEXTURE: Record<BoardTexture, string> = {
 };
 
 export function CatyBoardApp() {
-  const [cloudConfig, setCloudConfig] = useState<CloudConfig>(() => loadCloudConfig());
+  const [cloudConfig, setCloudConfig] = useState<CloudConfig>(() =>
+    loadCloudConfig()
+  );
+  const repo = useMemo(() => new BoardRepository(cloudConfig), [cloudConfig]);
+
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [localUserEmail, setLocalUserEmail] = useState<string | null>(null);
 
   const [store, setStore] = useState<CatyStoreData | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string>(() => toLocalDateKey());
+  const storeRef = useRef<CatyStoreData | null>(null);
+  useEffect(() => {
+    storeRef.current = store;
+  }, [store]);
+
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    toLocalDateKey()
+  );
   const [theme, setTheme] = useState<ThemeMode>('sunlit');
   const [activeTab, setActiveTab] = useState<BoardTab>('overview');
   const [plannerSection, setPlannerSection] = useState<PlannerSection>('all');
+
+  // Calm mobile home screen: composers stay closed until toggled or Quick-Add tapped
   const [quickComposers, setQuickComposers] = useState<
     Record<QuickComposerKind, boolean>
   >({
-    photo: true,
+    photo: false,
     note: false,
     reminder: false,
     voice: false,
   });
+
   const [activeTrack, setActiveTrack] = useState<MusicTrack | null>(null);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [windDownOpen, setWindDownOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [capsuleJarOpen, setCapsuleJarOpen] = useState(false);
   const [capsuleJarMode, setCapsuleJarMode] = useState<'jar' | 'compose'>('jar');
   const [bonfireOpen, setBonfireOpen] = useState(false);
@@ -264,10 +254,14 @@ export function CatyBoardApp() {
   const [syncStatus, setSyncStatus] = useState<string>('Đã đồng bộ ✓');
   const [incomingInvites, setIncomingInvites] = useState<BoardInvitation[]>([]);
   const [urlInviteCode, setUrlInviteCode] = useState<string>('');
-  const [invitePreview, setInvitePreview] = useState<InvitationPreview | null>(null);
+  const [invitePreview, setInvitePreview] = useState<InvitationPreview | null>(
+    null
+  );
   const [inviteBannerError, setInviteBannerError] = useState<string>('');
   const [inviteJoinBusy, setInviteJoinBusy] = useState<boolean>(false);
-  const [onlineMembers, setOnlineMembers] = useState<OnlineMemberPresence[]>([]);
+  const [onlineMembers, setOnlineMembers] = useState<OnlineMemberPresence[]>(
+    []
+  );
   const [heartToast, setHeartToast] = useState<string | null>(null);
   const [undoToast, setUndoToast] = useState<
     | { label: string; kind: 'reminder'; item: ReminderItem }
@@ -299,7 +293,10 @@ export function CatyBoardApp() {
     setInvitePreview(null);
     setInviteBannerError('');
     savePendingInviteCode(null);
-    if (typeof window !== 'undefined' && window.location.search.includes('invite=')) {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.search.includes('invite=')
+    ) {
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete('invite');
       window.history.replaceState(
@@ -313,6 +310,7 @@ export function CatyBoardApp() {
   const applyLoadedStore = useCallback(
     (loaded: CatyStoreData, emailKey: string | null) => {
       setStore(loaded);
+      storeRef.current = loaded;
       if (!manualThemeToggledRef.current) {
         const currentHour =
           typeof window !== 'undefined' ? new Date().getHours() : 12;
@@ -342,7 +340,7 @@ export function CatyBoardApp() {
         joinInviteCode?: string;
       }
     ) => {
-      const client = getSupabaseClient(cloudConfig);
+      const client = repo.getClient();
       if (!client) return;
 
       hydratedUserIdRef.current = user.id;
@@ -379,28 +377,26 @@ export function CatyBoardApp() {
       );
 
       try {
-        const pending = await fetchPendingInvitesForMe(client);
+        const pending = await repo.listMyPendingInvites();
         setIncomingInvites(pending);
 
         if (autoJoinCode && !inviteJoinInFlightRef.current) {
           inviteJoinInFlightRef.current = true;
           try {
-            const joinedBoardId = await acceptCloudInvitation(
-              client,
+            const joinedBoardId = await repo.acceptInvitation(
               autoJoinCode,
               initialNickname
             );
             clearPendingInviteState();
-            const pulledShared = await pullStoreFromSupabase(
-              client,
+            const pulledShared = await repo.pullBoard(
               user,
               joinedBoardId,
               localBase
             );
             applyLoadedStore(pulledShared, emailKey);
             setIncomingInvites([]);
-            setSyncStatus('Đã vào bảng chung 2 người ✓');
-            setHeartToast('Đã kết nối vào bảng chung 2 người!');
+            setSyncStatus('Đã kết nối không gian chung ✓');
+            setHeartToast('Đã kết nối vào không gian đồng hành!');
             setTimeout(() => setHeartToast(null), 3200);
             return;
           } catch (joinErr) {
@@ -418,7 +414,7 @@ export function CatyBoardApp() {
 
         let boardId = localBase.sharing.boardId || '';
         try {
-          boardId = await ensureCloudBoard(client, localBase);
+          boardId = await repo.ensureBoard(localBase);
         } catch (ensureErr) {
           if (!boardId) throw ensureErr;
         }
@@ -432,20 +428,18 @@ export function CatyBoardApp() {
         };
         applyLoadedStore(baseWithBoardId, emailKey);
 
-        if (!localBase.sharing.boardId || localBase.sharing.boardId === boardId) {
-          await flushOutboxToSupabase(
-            client,
+        if (
+          !localBase.sharing.boardId ||
+          localBase.sharing.boardId === boardId
+        ) {
+          await repo.flushQueue(
             user,
             boardId,
-            baseWithBoardId.sharing.activeRole
+            baseWithBoardId.sharing.activeRole,
+            baseWithBoardId
           );
         }
-        const pulled = await pullStoreFromSupabase(
-          client,
-          user,
-          boardId,
-          baseWithBoardId
-        );
+        const pulled = await repo.pullBoard(user, boardId, baseWithBoardId);
         applyLoadedStore(pulled, emailKey);
         setSyncStatus('Đã đồng bộ ✓');
       } catch {
@@ -454,7 +448,7 @@ export function CatyBoardApp() {
         pendingSignupMetaRef.current = null;
       }
     },
-    [cloudConfig, applyLoadedStore, clearPendingInviteState]
+    [repo, applyLoadedStore, clearPendingInviteState]
   );
 
   // Boot: register Service Worker, check ?invite=CODE, and restore persistent login session
@@ -462,7 +456,9 @@ export function CatyBoardApp() {
     registerServiceWorker();
     let detectedInvite = '';
     if (typeof window !== 'undefined') {
-      const rawParam = new URLSearchParams(window.location.search).get('invite');
+      const rawParam = new URLSearchParams(window.location.search).get(
+        'invite'
+      );
       if (rawParam) {
         detectedInvite = extractInviteCodeFromInput(rawParam);
         if (detectedInvite) {
@@ -478,21 +474,18 @@ export function CatyBoardApp() {
 
     let cancelled = false;
 
-    const bootClient = getSupabaseClient(cloudConfig);
-    if (detectedInvite && bootClient) {
-      void previewCloudInvitation(bootClient, detectedInvite)
+    if (detectedInvite) {
+      void repo
+        .previewInvitation(detectedInvite)
         .then((preview) => {
           if (!cancelled && preview) {
             setInvitePreview(preview);
           }
         })
-        .catch(() => {
-          // preview_board_invitation RPC is optional if not yet applied
-        });
+        .catch(() => {});
     }
 
     void (async () => {
-      // 1. Immediately restore remembered personal session from local storage / IndexedDB
       const savedEmail = getActiveLocalUserEmail();
       if (savedEmail) {
         const accounts = loadLocalAccounts();
@@ -509,8 +502,7 @@ export function CatyBoardApp() {
         }
       }
 
-      // 2. Restore or refresh cloud session from Supabase Auth storage
-      const client = getSupabaseClient(cloudConfig);
+      const client = repo.getClient();
       if (client) {
         try {
           const { data: sessionData } = await client.auth.getSession();
@@ -528,7 +520,7 @@ export function CatyBoardApp() {
       }
     })();
 
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (client) {
       const { data: sub } = client.auth.onAuthStateChange((event, session) => {
         if (event === 'PASSWORD_RECOVERY') {
@@ -556,7 +548,7 @@ export function CatyBoardApp() {
     return () => {
       cancelled = true;
     };
-  }, [cloudConfig, hydrateCloudUserBoard, applyLoadedStore]);
+  }, [repo, hydrateCloudUserBoard, applyLoadedStore]);
 
   // Global Cmd+K / Ctrl+K shortcut for instant search & Cmd+Shift+L for Privacy Shield
   useEffect(() => {
@@ -587,6 +579,7 @@ export function CatyBoardApp() {
       setStore((prev) => {
         if (!prev) return prev;
         const next = updater(prev);
+        storeRef.current = next;
         scheduleSaveStore(next, activeAccountEmail);
         return next;
       });
@@ -596,33 +589,36 @@ export function CatyBoardApp() {
 
   const flushCloudQueue = useCallback(
     async (user: User, boardId: string, role: MemberRole) => {
-      const client = getSupabaseClient(cloudConfig);
-      if (!client) return;
       setSyncStatus('Đang đồng bộ...');
-      const res = await flushOutboxToSupabase(client, user, boardId, role);
+      const res = await repo.flushQueue(user, boardId, role, storeRef.current);
       if (res.syncedPhotoIds.length > 0) {
         const syncedSet = new Set(res.syncedPhotoIds);
         updateStore((prev) => ({
           ...prev,
           photos: prev.photos.map((p) =>
-            syncedSet.has(p.id) ? { ...p, syncState: 'synced' } : p
+            syncedSet.has(p.id)
+              ? {
+                  ...p,
+                  syncState: 'synced',
+                  storagePath: res.syncedPhotoPaths[p.id] || p.storagePath,
+                }
+              : p
           ),
         }));
       }
       setSyncStatus(
-        res.remaining > 0
-          ? 'Đã lưu trên máy ✓'
-          : 'Đã đồng bộ ✓'
+        res.remaining > 0 ? 'Đã lưu trên máy ✓' : 'Đã đồng bộ ✓'
       );
     },
-    [cloudConfig, updateStore]
+    [repo, updateStore]
   );
 
   const queueSync = useCallback(
     (op: OutboxOp) => {
-      enqueueOutboxOp(op, activeAccountEmail);
-      if (!cloudUser || !store) {
-        // Local-only session: mark newly added photos as saved locally right away
+      const currentBoardId = storeRef.current?.sharing.boardId;
+      repo.queueOperation(op, activeAccountEmail, currentBoardId);
+      const currentStore = storeRef.current;
+      if (!cloudUser || !currentStore) {
         if (op.kind === 'upsert_photo') {
           updateStore((prev) => ({
             ...prev,
@@ -633,18 +629,16 @@ export function CatyBoardApp() {
         }
         return;
       }
-      if (store.sharing.boardId) {
+      if (currentStore.sharing.boardId) {
         void flushCloudQueue(
           cloudUser,
-          store.sharing.boardId,
-          store.sharing.activeRole
+          currentStore.sharing.boardId,
+          currentStore.sharing.activeRole
         );
         return;
       }
-      // If boardId was not yet initialized, ensure it in background and flush
-      const client = getSupabaseClient(cloudConfig);
-      if (!client) return;
-      void ensureCloudBoard(client, store)
+      void repo
+        .ensureBoard(currentStore)
         .then((newBoardId) => {
           updateStore((prev) => ({
             ...prev,
@@ -653,36 +647,30 @@ export function CatyBoardApp() {
           return flushCloudQueue(
             cloudUser,
             newBoardId,
-            store.sharing.activeRole
+            currentStore.sharing.activeRole
           );
         })
         .catch(() => {
           setSyncStatus('Đã lưu trên máy ✓');
         });
     },
-    [
-      activeAccountEmail,
-      cloudUser,
-      store,
-      cloudConfig,
-      flushCloudQueue,
-      updateStore,
-    ]
+    [activeAccountEmail, cloudUser, repo, flushCloudQueue, updateStore]
   );
 
   useEffect(() => {
     const onOnline = () => {
-      if (cloudUser && store?.sharing.boardId) {
+      const s = storeRef.current;
+      if (cloudUser && s?.sharing.boardId) {
         void flushCloudQueue(
           cloudUser,
-          store.sharing.boardId,
-          store.sharing.activeRole
+          s.sharing.boardId,
+          s.sharing.activeRole
         );
       }
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [cloudUser, store?.sharing.boardId, store?.sharing.activeRole, flushCloudQueue]);
+  }, [cloudUser, flushCloudQueue]);
 
   // Continuous Realtime subscription (Delta row patching + Presence + Heart Ping)
   const cloudBoardId = store?.sharing.boardId;
@@ -693,12 +681,11 @@ export function CatyBoardApp() {
 
   useEffect(() => {
     if (!cloudUser || !cloudBoardId) return;
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (!client) return;
 
     let pullDebounce: ReturnType<typeof setTimeout> | null = null;
-    const channel = subscribeBoardRealtime(
-      client,
+    const channel = repo.subscribeRealtime(
       cloudBoardId,
       {
         userId: cloudUser.id,
@@ -712,9 +699,10 @@ export function CatyBoardApp() {
             let requiresFullPull = false;
             setStore((current) => {
               if (!current) return current;
-              const patched = applyRealtimeDelta(current, delta);
+              const patched = repo.applyDelta(current, delta, emailKey);
               requiresFullPull = patched.needsFullPull;
               if (!patched.needsFullPull && patched.next !== current) {
+                storeRef.current = patched.next;
                 void saveStore(patched.next, emailKey);
                 setSyncStatus('Vừa đồng bộ ✓');
                 return patched.next;
@@ -726,19 +714,14 @@ export function CatyBoardApp() {
 
           if (pullDebounce) clearTimeout(pullDebounce);
           pullDebounce = setTimeout(() => {
-            setStore((current) => {
-              if (!current) return current;
-              void pullStoreFromSupabase(
-                client,
-                cloudUser,
-                cloudBoardId,
-                current
-              ).then((pulled) => {
+            const latest = storeRef.current;
+            if (!latest) return;
+            void repo
+              .pullBoard(cloudUser, cloudBoardId, latest)
+              .then((pulled) => {
                 applyLoadedStore(pulled, emailKey);
                 setSyncStatus('Vừa đồng bộ ✓');
               });
-              return current;
-            });
           }, 350);
         },
         onPresenceChange: (online) => {
@@ -748,7 +731,7 @@ export function CatyBoardApp() {
           ambientEngine.playPurrChime();
           const msg = `${fromNickname} vừa gửi cho bạn một trái tim ♡`;
           setHeartToast(msg);
-          sendLocalNotification('💌 Bảng Ghim Lofi', msg);
+          sendLocalNotification('💌 Nhật Kí', msg);
           setTimeout(() => setHeartToast(null), 3500);
         },
         onDeskTreat: (treat) => {
@@ -765,9 +748,11 @@ export function CatyBoardApp() {
     return () => {
       if (pullDebounce) clearTimeout(pullDebounce);
       realtimeChannelRef.current = null;
-      void client.removeChannel(channel);
+      if (channel) {
+        void client.removeChannel(channel);
+      }
     };
-  }, [cloudUser, cloudBoardId, cloudConfig, myNickname, myRole, applyLoadedStore]);
+  }, [cloudUser, cloudBoardId, repo, myNickname, myRole, applyLoadedStore]);
 
   // Minute-level local reminder notification scheduler
   useEffect(() => {
@@ -778,10 +763,14 @@ export function CatyBoardApp() {
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
         now.getMinutes()
       ).padStart(2, '0')}`;
-      const todaysList = getRemindersForDateWithRecurrence(store.reminders, today);
+      const todaysList = getRemindersForDateWithRecurrence(
+        store.reminders,
+        today
+      );
       for (const rem of todaysList) {
         if (
           !rem.completed &&
+          !rem.cancelled &&
           rem.dueTime === hhmm &&
           !notifiedRemindersRef.current.has(rem.id)
         ) {
@@ -798,7 +787,7 @@ export function CatyBoardApp() {
     return () => clearInterval(timer);
   }, [store]);
 
-  // --- User Auth Flows (Email Login + Registration + Gmail OTP Verification + Fresh Board Creation) ---
+  // --- User Auth Flows ---
 
   const handleUserLogin = async (
     email: string,
@@ -813,7 +802,7 @@ export function CatyBoardApp() {
       savePendingInviteCode(activeInvite, { autoJoin: true });
     }
 
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (client) {
       const res = await client.auth.signInWithPassword({ email, password });
       if (!res.error && res.data.user) {
@@ -843,7 +832,6 @@ export function CatyBoardApp() {
         return;
       }
 
-      // If Dev Admin logs into a fresh Supabase instance for the first time, verify dev hash & bootstrap
       if (
         isDevAdminEmail(email) &&
         (await verifyJournalPin(password, DEV_ADMIN_PASSWORD_HASH))
@@ -869,7 +857,6 @@ export function CatyBoardApp() {
       }
     }
 
-    // Local account login (including pre-seeded Dev Admin account huynhphuclam147@gmail.com)
     const accounts = loadLocalAccounts();
     const acc = accounts[email];
     if (!acc) {
@@ -907,7 +894,7 @@ export function CatyBoardApp() {
       savePendingInviteCode(activeInvite, { autoJoin: true });
     }
 
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (client) {
       const redirectOrigin =
         typeof window !== 'undefined'
@@ -946,7 +933,6 @@ export function CatyBoardApp() {
         );
       }
 
-      // Always initialize a brand-new blank board for this newly registered email
       const freshBoard = createFreshAccountStore({
         email: payload.email,
         boardTitle: payload.boardTitle || DEFAULT_BOARD_TITLE,
@@ -968,10 +954,11 @@ export function CatyBoardApp() {
       return { autoLoggedIn: false };
     }
 
-    // Local registration with simulated 6-digit Gmail OTP verification
     const accounts = loadLocalAccounts();
     if (accounts[payload.email]?.verified) {
-      throw new Error('Email này đã được đăng ký rồi. Bạn hãy chuyển sang Đăng nhập nhé!');
+      throw new Error(
+        'Email này đã được đăng ký rồi. Bạn hãy chuyển sang Đăng nhập nhé!'
+      );
     }
     const demoCode = String(Math.floor(100000 + Math.random() * 900000));
     const pwHash = await hashJournalPin(payload.password);
@@ -1000,7 +987,7 @@ export function CatyBoardApp() {
       savePendingInviteCode(activeInvite, { autoJoin: true });
     }
 
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (client) {
       let verifiedUser: User | null = null;
 
@@ -1076,11 +1063,12 @@ export function CatyBoardApp() {
       return;
     }
 
-    // Local verification creates a brand-new blank board titled 'Name'
     const accounts = loadLocalAccounts();
     const acc = accounts[email];
     if (!acc || acc.pendingOtp !== otpCode.trim()) {
-      throw new Error('Mã xác thực chưa đúng. Vui lòng kiểm tra lại mã 6 chữ số!');
+      throw new Error(
+        'Mã xác thực chưa đúng. Vui lòng kiểm tra lại mã 6 chữ số!'
+      );
     }
     acc.verified = true;
     delete acc.pendingOtp;
@@ -1099,7 +1087,7 @@ export function CatyBoardApp() {
   const handleResendOtp = async (
     email: string
   ): Promise<{ demoCode?: string }> => {
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (client) {
       const res = await client.auth.resend({
         type: 'signup',
@@ -1120,7 +1108,7 @@ export function CatyBoardApp() {
   };
 
   const handleRequestPasswordReset = async (email: string) => {
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (!client) {
       throw new Error('Không thể kết nối máy chủ đặt lại mật khẩu.');
     }
@@ -1139,7 +1127,7 @@ export function CatyBoardApp() {
       setRecoveryMsg('Mật khẩu mới cần ít nhất 8 ký tự.');
       return;
     }
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (!client) return;
     const { error } = await client.auth.updateUser({
       password: newPasswordInput,
@@ -1161,7 +1149,7 @@ export function CatyBoardApp() {
   };
 
   const handleSignOut = async () => {
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (client) await client.auth.signOut();
     hydratedUserIdRef.current = null;
     clearPendingInviteState();
@@ -1169,13 +1157,14 @@ export function CatyBoardApp() {
     setLocalUserEmail(null);
     setActiveLocalUserEmail(null);
     setStore(null);
+    storeRef.current = null;
     setOnlineMembers([]);
     setIncomingInvites([]);
   };
 
   const handleSwitchAccountForInvite = async (inviteCodeToKeep: string) => {
     const cleanCode = extractInviteCodeFromInput(inviteCodeToKeep);
-    const client = getSupabaseClient(cloudConfig);
+    const client = repo.getClient();
     if (client) await client.auth.signOut();
     hydratedUserIdRef.current = null;
     setInviteBannerError('');
@@ -1187,22 +1176,46 @@ export function CatyBoardApp() {
     setLocalUserEmail(null);
     setActiveLocalUserEmail(null);
     setStore(null);
+    storeRef.current = null;
     setOnlineMembers([]);
     setIncomingInvites([]);
   };
 
+  // Visibility-filtered view of `store` (respects `solo` items + `from_join_onward` boundary!)
+  const visibleStore = useMemo<CatyStoreData | null>(() => {
+    if (!store) return null;
+    if (!isSharedDuo(store.sharing)) return store;
+    return {
+      ...store,
+      photos: store.photos.filter((p) =>
+        isItemVisibleToViewer(p, store.sharing, store.profile)
+      ),
+      notes: store.notes.filter((n) =>
+        isItemVisibleToViewer(n, store.sharing, store.profile)
+      ),
+      reminders: store.reminders.filter((r) =>
+        isItemVisibleToViewer(r, store.sharing, store.profile)
+      ),
+      finance: store.finance.filter((f) =>
+        isItemVisibleToViewer(f, store.sharing, store.profile)
+      ),
+      voiceMemos: (store.voiceMemos ?? []).filter((v) =>
+        isItemVisibleToViewer(v, store.sharing, store.profile)
+      ),
+    };
+  }, [store]);
+
   if (authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#efe4d2] text-[#382619]">
-        <div className="rounded-3xl border-2 border-[#c69d70] bg-[#fbf5e9] px-6 py-4 text-sm font-bold shadow-md">
-          Đang tải... 🐾
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2] text-[#2C2520]">
+        <div className="stationery-card rounded-2xl border border-[#E6DDD0] bg-[#FCF9F4] px-6 py-4 text-sm font-semibold">
+          Đang mở sổ nhật ký... 🐾
         </div>
       </div>
     );
   }
 
-  // Show Consumer Email Login / Register / Gmail OTP Screen when not signed in
-  if (!activeAccountEmail || !store) {
+  if (!activeAccountEmail || !store || !visibleStore) {
     return (
       <AuthScreen
         inviteCode={urlInviteCode || undefined}
@@ -1227,26 +1240,43 @@ export function CatyBoardApp() {
     onlineMembers.length >= 2 ||
     onlineMembers.some((m) => m.userId !== cloudUser?.id);
 
-  const dayEntry = ensureDayEntry(store, selectedDate);
-  const dayPhotos = store.photos.filter((p) => p.entryDate === selectedDate);
-  const dayNotes = store.notes.filter(
+  const outfit1 = getCatOutfitFromProfile(store.profile, 1);
+  const outfit2 = getCatOutfitFromProfile(store.profile, 2);
+  const sharingSyncMeta = extractSharingSyncMetaFromDecor(
+    store.profile.activeDecor
+  );
+
+  const dayEntry = ensureDayEntry(visibleStore, selectedDate);
+  const dayPhotos = visibleStore.photos.filter(
+    (p) => p.entryDate === selectedDate
+  );
+  const dayNotes = visibleStore.notes.filter(
     (n) => n.entryDate === selectedDate && !isPureCapsuleNote(n)
   );
   const dayReminders = getRemindersForDateWithRecurrence(
-    store.reminders,
+    visibleStore.reminders,
     selectedDate
   );
-  const dayFinance = store.finance.filter((f) => f.entryDate === selectedDate);
-  const dayVoices = (store.voiceMemos ?? []).filter(
+  const dayFinance = visibleStore.finance.filter(
+    (f) => f.entryDate === selectedDate
+  );
+  const dayVoices = (visibleStore.voiceMemos ?? []).filter(
     (v) => v.entryDate === selectedDate
   );
 
-  const completedRemindersCount = dayReminders.filter((r) => r.completed).length;
-  const pendingDayReminders = dayReminders.filter((r) => !r.completed);
-  const streakDetails = calculateStreakDetails(store, todayKey);
+  const activeDayRemindersCount = dayReminders.filter(
+    (r) => !r.cancelled
+  ).length;
+  const completedRemindersCount = dayReminders.filter(
+    (r) => r.completed && !r.cancelled
+  ).length;
+  const pendingDayReminders = dayReminders.filter(
+    (r) => !r.completed && !r.cancelled
+  );
+  const streakDetails = calculateStreakDetails(visibleStore, todayKey);
   const streakCount = streakDetails.streak;
-  const fishPoints = computeFishPoints(store, todayKey);
-  const throwbackPhoto = pickThrowbackPhoto(store, selectedDate);
+  const fishPoints = computeFishPoints(visibleStore, todayKey);
+  const throwbackPhoto = pickThrowbackPhoto(visibleStore, selectedDate);
   const dayExpense = dayFinance
     .filter((f) => f.type === 'expense')
     .reduce((acc, f) => acc + f.amount, 0);
@@ -1340,6 +1370,7 @@ export function CatyBoardApp() {
         profile: nextProfile,
         notes: rotatedNotes ? rotatedNotes.updatedNotes : prev.notes,
       };
+      storeRef.current = next;
       if (rotatedNotes) {
         void saveStore(next, activeAccountEmail);
       } else {
@@ -1362,6 +1393,15 @@ export function CatyBoardApp() {
         });
       }
     }
+  };
+
+  const handleSaveWardrobeOutfit = (slotIndex: 1 | 2, outfit: CatOutfit) => {
+    const nextDecor = withUpdatedCatOutfit(
+      store.profile.activeDecor,
+      slotIndex,
+      outfit
+    );
+    updateProfileWithSync({ activeDecor: nextDecor });
   };
 
   const updateDayEntry = (patch: Partial<typeof dayEntry>) => {
@@ -1465,7 +1505,11 @@ export function CatyBoardApp() {
       hasSampleData: false,
       reminders: [...prev.reminders, item],
     }));
-    queueSync({ id: `rem-${item.id}`, kind: 'upsert_reminder', reminder: item });
+    queueSync({
+      id: `rem-${item.id}`,
+      kind: 'upsert_reminder',
+      reminder: item,
+    });
   };
 
   const handleToggleReminder = (id: string) => {
@@ -1476,6 +1520,7 @@ export function CatyBoardApp() {
         id: createUuid(),
         entryDate: selectedDate,
         completed: true,
+        cancelled: false,
         completedAt: new Date().toISOString(),
         completedByRole: store.sharing.activeRole,
         recurrence: 'none',
@@ -1497,9 +1542,44 @@ export function CatyBoardApp() {
     const updated: ReminderItem = {
       ...existing,
       completed: !existing.completed,
+      cancelled: false,
       completedAt: !existing.completed ? new Date().toISOString() : undefined,
-      completedByRole: !existing.completed ? store.sharing.activeRole : undefined,
+      completedByRole: !existing.completed
+        ? store.sharing.activeRole
+        : undefined,
     };
+    updateStore((prev) => ({
+      ...prev,
+      reminders: prev.reminders.map((r) => (r.id === id ? updated : r)),
+    }));
+    queueSync({ id: `rem-${id}`, kind: 'upsert_reminder', reminder: updated });
+  };
+
+  const handleUpdateReminder = (id: string, patch: Partial<ReminderItem>) => {
+    const virtual = dayReminders.find((r) => r.id === id);
+    if (id.startsWith('rec-') && virtual) {
+      const materialized: ReminderItem = {
+        ...virtual,
+        ...patch,
+        id: createUuid(),
+        entryDate: selectedDate,
+        recurrence: patch.recurrence ?? 'none',
+      };
+      updateStore((prev) => ({
+        ...prev,
+        reminders: [...prev.reminders, materialized],
+      }));
+      queueSync({
+        id: `rem-${materialized.id}`,
+        kind: 'upsert_reminder',
+        reminder: materialized,
+      });
+      return;
+    }
+
+    const existing = store.reminders.find((r) => r.id === id);
+    if (!existing) return;
+    const updated: ReminderItem = { ...existing, ...patch };
     updateStore((prev) => ({
       ...prev,
       reminders: prev.reminders.map((r) => (r.id === id ? updated : r)),
@@ -1663,7 +1743,10 @@ export function CatyBoardApp() {
       setShieldPinError(`Thử sai nhiều lần — chờ ${rate.retryAfterSec}s nhé!`);
       return;
     }
-    const ok = await verifyJournalPin(shieldPinInput, store.profile.journalPin);
+    const ok = await verifyJournalPin(
+      shieldPinInput,
+      store.profile.journalPin
+    );
     if (ok) {
       resetRateLimit('journal_pin');
       setPrivacyShieldOn(false);
@@ -1679,35 +1762,83 @@ export function CatyBoardApp() {
     }
   };
 
+  const handleUpdateSyncScope = (nextScope: SyncScopeMode) => {
+    const sinceIso =
+      nextScope === 'from_join_onward'
+        ? store.sharing.sharedSince ||
+          sharingSyncMeta.sharedSince ||
+          new Date().toISOString()
+        : undefined;
+    const nextDecor = applySharingSyncMetaToDecor(
+      store.profile.activeDecor,
+      nextScope,
+      sinceIso
+    );
+    updateStore((prev) => ({
+      ...prev,
+      sharing: {
+        ...prev.sharing,
+        syncScope: nextScope,
+        sharedSince: sinceIso,
+      },
+    }));
+    updateProfileWithSync({ activeDecor: nextDecor });
+  };
+
   const handleInviteByEmail = async (
     email: string,
     ownerNickname: string,
-    partnerNickname: string
+    partnerNickname: string,
+    syncScope: SyncScopeMode = 'all_history'
   ) => {
-    const client = getSupabaseClient(cloudConfig);
-    if (client && cloudUser) {
+    const sinceIso =
+      syncScope === 'from_join_onward' ? new Date().toISOString() : undefined;
+    const nextDecor = applySharingSyncMetaToDecor(
+      store.profile.activeDecor,
+      syncScope,
+      sinceIso
+    );
+    const updatedProfile: UserProfile = {
+      ...store.profile,
+      activeDecor: nextDecor,
+    };
+
+    if (cloudUser) {
       const hadBoardId = Boolean(store.sharing.boardId);
       const boardId =
-        store.sharing.boardId || (await ensureCloudBoard(client, store));
+        store.sharing.boardId ||
+        (await repo.ensureBoard({ ...store, profile: updatedProfile }));
       const nextStoreForSync: CatyStoreData = {
         ...store,
+        profile: updatedProfile,
         sharing: renameMember(
-          { ...store.sharing, boardId },
+          {
+            ...store.sharing,
+            boardId,
+            syncScope,
+            sharedSince: sinceIso,
+          },
           'owner',
           ownerNickname
         ),
       };
-      await flushOutboxToSupabase(
-        client,
+      await repo.flushQueue(
         cloudUser,
         boardId,
-        store.sharing.activeRole
+        store.sharing.activeRole,
+        nextStoreForSync
       );
       if (!hadBoardId) {
-        await pushStoreToSupabase(client, cloudUser, boardId, nextStoreForSync);
+        await repo.pushFullBoard(cloudUser, boardId, nextStoreForSync);
+      } else {
+        queueSync({
+          id: 'board-meta',
+          kind: 'upsert_board',
+          profile: updatedProfile,
+          syncedTrack: store.syncedTrack,
+        });
       }
-      const inv = await createCloudInvitation(
-        client,
+      const inv = await repo.createInvitation(
         cloudUser,
         boardId,
         email,
@@ -1716,11 +1847,14 @@ export function CatyBoardApp() {
       );
       updateStore((prev) => ({
         ...prev,
+        profile: updatedProfile,
         sharing: inviteSecondPerson(prev.sharing, email, {
           ownerNickname,
           partnerNickname,
           boardId,
           inviteCode: inv.inviteCode,
+          syncScope,
+          sharedSince: sinceIso,
           activateDuoImmediately: false,
         }),
       }));
@@ -1729,18 +1863,20 @@ export function CatyBoardApp() {
 
     updateStore((prev) => ({
       ...prev,
+      profile: updatedProfile,
       sharing: inviteSecondPerson(prev.sharing, email, {
         ownerNickname,
         partnerNickname,
+        syncScope,
+        sharedSince: sinceIso,
         activateDuoImmediately: true,
       }),
     }));
   };
 
   const handleRevokeInvite = async () => {
-    const client = getSupabaseClient(cloudConfig);
-    if (client && cloudUser && store.sharing.boardId) {
-      await revokeCloudInvitation(client, store.sharing.boardId);
+    if (cloudUser && store.sharing.boardId) {
+      await repo.revokeInvitation(store.sharing.boardId);
     }
     updateStore((prev) => ({
       ...prev,
@@ -1752,8 +1888,7 @@ export function CatyBoardApp() {
   };
 
   const joinSharedBoardByCode = async (rawInviteInput: string) => {
-    const client = getSupabaseClient(cloudConfig);
-    if (!client || !cloudUser) {
+    if (!cloudUser) {
       throw new Error(
         'Bạn cần đăng nhập tài khoản đồng bộ trực tuyến trước khi tham gia bảng chung.'
       );
@@ -1761,22 +1896,16 @@ export function CatyBoardApp() {
     setInviteBannerError('');
     setSyncStatus('Đang tham gia bảng chung...');
     try {
-      const joinedBoardId = await acceptCloudInvitation(
-        client,
+      const joinedBoardId = await repo.acceptInvitation(
         rawInviteInput,
         myNickname
       );
-      const pulled = await pullStoreFromSupabase(
-        client,
-        cloudUser,
-        joinedBoardId,
-        store
-      );
+      const pulled = await repo.pullBoard(cloudUser, joinedBoardId, store);
       applyLoadedStore(pulled, activeAccountEmail);
       setIncomingInvites([]);
       clearPendingInviteState();
-      setSyncStatus('Đã vào bảng chung 2 người ✓');
-      setHeartToast('Đã kết nối vào bảng chung 2 người!');
+      setSyncStatus('Đã kết nối không gian chung ✓');
+      setHeartToast('Đã kết nối vào không gian đồng hành!');
       setTimeout(() => setHeartToast(null), 3200);
     } catch (err) {
       setSyncStatus('Đã đồng bộ ✓');
@@ -1802,11 +1931,10 @@ export function CatyBoardApp() {
 
   const handleRevertToSolo = async () => {
     const wasPartner = store.sharing.activeRole === 'partner';
-    const client = getSupabaseClient(cloudConfig);
-    if (client && cloudUser && store.sharing.boardId) {
-      await removePartnerInCloud(client, store.sharing.boardId);
+    if (cloudUser && store.sharing.boardId) {
+      await repo.leaveOrDisconnectPartner(store.sharing.boardId);
     }
-    if (wasPartner && client && cloudUser && activeAccountEmail) {
+    if (wasPartner && cloudUser && activeAccountEmail) {
       const soloBase = createFreshAccountStore({
         email: activeAccountEmail,
         boardTitle: DEFAULT_BOARD_TITLE,
@@ -1833,14 +1961,13 @@ export function CatyBoardApp() {
   };
 
   const handleSyncNow = async () => {
-    const client = getSupabaseClient(cloudConfig);
-    if (!client || !cloudUser) return;
+    if (!cloudUser) return;
     setSyncStatus('Đang đồng bộ...');
     const boardId =
-      store.sharing.boardId || (await ensureCloudBoard(client, store));
-    await flushOutboxToSupabase(client, cloudUser, boardId, store.sharing.activeRole);
-    await pushStoreToSupabase(client, cloudUser, boardId, store);
-    const pulled = await pullStoreFromSupabase(client, cloudUser, boardId, store);
+      store.sharing.boardId || (await repo.ensureBoard(store));
+    await repo.flushQueue(cloudUser, boardId, store.sharing.activeRole, store);
+    await repo.pushFullBoard(cloudUser, boardId, store);
+    const pulled = await repo.pullBoard(cloudUser, boardId, store);
     applyLoadedStore(pulled, activeAccountEmail);
     setSyncStatus('Đã đồng bộ ✓');
   };
@@ -1878,33 +2005,48 @@ export function CatyBoardApp() {
   );
   const bannerInviteCode = incomingInvites[0]?.inviteCode || cleanUrlInviteCode;
 
-  const navTabs: { id: BoardTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'overview', label: 'Hôm nay', icon: <LayoutGrid className="h-4 w-4" /> },
-    { id: 'memories', label: 'Kỷ niệm', icon: <CalendarDays className="h-4 w-4" /> },
-    { id: 'planner', label: 'Sổ tay', icon: <NotebookPen className="h-4 w-4" /> },
-    { id: 'music', label: 'Phòng Nhạc', icon: <Music className="h-4 w-4" /> },
+  const desktopTabs: { id: BoardTab; label: string; icon: React.ReactNode }[] = [
+    {
+      id: 'overview',
+      label: 'Hôm nay',
+      icon: <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />,
+    },
+    {
+      id: 'memories',
+      label: 'Kỷ niệm',
+      icon: <CalendarDays className="h-4 w-4" strokeWidth={1.75} />,
+    },
+    {
+      id: 'planner',
+      label: 'Sổ tay',
+      icon: <NotebookPen className="h-4 w-4" strokeWidth={1.75} />,
+    },
   ];
 
   return (
     <div
       className={`min-h-screen transition-colors md:pb-8 ${
         activeTrack ? 'pb-36' : 'pb-24'
-      } ${isNight ? 'theme-cozy-night bg-[#1e1713]' : 'bg-[#efe4d2]'}`}
+      } ${
+        isNight
+          ? 'theme-cozy-night bg-[#141210] text-[#F2ECE4]'
+          : 'bg-[#FAF7F2] text-[#2C2520]'
+      }`}
     >
       {heartToast && (
-        <div className="fixed right-4 top-4 z-50 flex items-center gap-2 rounded-2xl border-2 border-[#f0b4bf] bg-[#fff5f7] px-4 py-2.5 text-xs font-extrabold text-[#8a3240] shadow-xl animate-bounce">
-          <Heart className="h-4 w-4 fill-[#ef7b8d] text-[#ef7b8d]" />
+        <div className="fixed right-4 top-4 z-50 flex items-center gap-2 rounded-2xl border border-[#EAC5CC] bg-[#FFF8F9] px-4 py-2.5 text-xs font-semibold text-[#7A303E] shadow-xl">
+          <Heart className="h-4 w-4 fill-[#D96B7D] text-[#D96B7D]" />
           {heartToast}
         </div>
       )}
 
       {undoToast && (
-        <div className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-[#6e523a] bg-[#2a1f17]/95 px-4 py-2.5 text-xs font-bold text-[#f7ecd8] shadow-2xl backdrop-blur-md md:bottom-6">
+        <div className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-[#3C332B] bg-[#211C18]/95 px-4 py-2.5 text-xs font-semibold text-[#F5EDE4] shadow-2xl backdrop-blur-md md:bottom-6">
           <span>{undoToast.label}</span>
           <button
             type="button"
             onClick={handleUndoDelete}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#ffd978] px-2.5 py-1 text-[11px] font-extrabold text-[#382619] transition hover:bg-[#ffe49c]"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#B86B4B] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#A35C3E]"
           >
             <RotateCcw className="h-3 w-3" /> Hoàn tác
           </button>
@@ -1923,22 +2065,26 @@ export function CatyBoardApp() {
       )}
 
       <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-5">
-        {/* Own Invite Link Notice (when Owner opens their own invite link in a browser tab) */}
+        {/* Own Invite Link Notice */}
         {isOwnInviteLink && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-[#dfc088] bg-[#fff8e6] px-4 py-3 text-xs text-[#593d12] shadow-md">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E6CBB0] bg-[#FAF2E6] px-4 py-3 text-xs text-[#5E4024]">
             <div className="space-y-0.5">
-              <div className="font-extrabold">
-                Đây là link mời của bảng bạn đang làm chủ ({cleanUrlInviteCode})
+              <div className="font-bold">
+                Đây là link mời của bảng bạn đang đồng sở hữu (
+                {cleanUrlInviteCode})
               </div>
               <p className="text-[11px] opacity-85">
-                Gửi link này cho người thứ 2 mở trên thiết bị của họ — hoặc đổi sang tài khoản thứ 2 nếu bạn muốn thử ngay trên trình duyệt này.
+                Gửi link này cho người đồng hành mở trên thiết bị của họ — hoặc
+                đổi sang tài khoản thứ 2 nếu bạn muốn thử ngay.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => void handleSwitchAccountForInvite(cleanUrlInviteCode)}
-                className="rounded-xl bg-[#3a75a8] px-3 py-1.5 font-extrabold text-white shadow-2xs hover:bg-[#2f6390]"
+                onClick={() =>
+                  void handleSwitchAccountForInvite(cleanUrlInviteCode)
+                }
+                className="rounded-xl bg-[#B86B4B] px-3 py-1.5 font-semibold text-white hover:bg-[#A35C3E]"
               >
                 Đổi tài khoản để tham gia
               </button>
@@ -1954,295 +2100,108 @@ export function CatyBoardApp() {
           </div>
         )}
 
-        {/* Incoming Invitation Banner (Link or Email Invite for Person 2) */}
-        {!isOwnInviteLink && (incomingInvites.length > 0 || (cleanUrlInviteCode && !isDuo)) && (
-          <div className="mb-3 space-y-2 rounded-2xl border-2 border-[#94c7f0] bg-[#eef7fe] px-4 py-3 text-xs text-[#194063] shadow-md">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="space-y-0.5">
-                <div className="font-extrabold">
-                  💌{' '}
-                  {incomingInvites[0]
-                    ? `${incomingInvites[0].inviterNickname} mời bạn dùng chung bảng "${incomingInvites[0].boardTitle || DEFAULT_BOARD_TITLE}"`
-                    : invitePreview
-                      ? `${invitePreview.inviterNickname} mời bạn dùng chung bảng "${invitePreview.boardTitle || DEFAULT_BOARD_TITLE}"`
-                      : `Lời mời tham gia bảng chung (${bannerInviteCode})`}
+        {/* Incoming Invitation Banner */}
+        {!isOwnInviteLink &&
+          (incomingInvites.length > 0 || (cleanUrlInviteCode && !isDuo)) && (
+            <div className="mb-3 space-y-2 rounded-2xl border border-[#BFD6EA] bg-[#F2F7FC] px-4 py-3 text-xs text-[#1E3F5E]">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <div className="font-bold">
+                    💌{' '}
+                    {incomingInvites[0]
+                      ? `${incomingInvites[0].inviterNickname} mời bạn đồng sở hữu bảng "${incomingInvites[0].boardTitle || DEFAULT_BOARD_TITLE}"`
+                      : invitePreview
+                        ? `${invitePreview.inviterNickname} mời bạn đồng sở hữu bảng "${invitePreview.boardTitle || DEFAULT_BOARD_TITLE}"`
+                        : `Lời mời tham gia không gian chung (${bannerInviteCode})`}
+                  </div>
+                  <div className="text-[11px] opacity-80">
+                    Đang đăng nhập với <strong>{activeAccountEmail}</strong>
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#2c5478]">
-                  Đang đăng nhập với <strong>{activeAccountEmail}</strong>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={inviteJoinBusy}
+                    onClick={() =>
+                      void handleBannerAcceptInvite(bannerInviteCode)
+                    }
+                    className="rounded-xl bg-[#487A58] px-3.5 py-1.5 font-semibold text-white hover:bg-[#3B6649] disabled:opacity-55"
+                  >
+                    {inviteJoinBusy ? 'Đang vào...' : 'Tham gia ngay'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={inviteJoinBusy}
+                    onClick={() =>
+                      void handleSwitchAccountForInvite(bannerInviteCode)
+                    }
+                    className="rounded-xl border border-[#C5DCF0] bg-white px-3 py-1.5 font-semibold text-[#1E3F5E] hover:bg-[#F5FAFF]"
+                  >
+                    Đổi tài khoản
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIncomingInvites([]);
+                      clearPendingInviteState();
+                    }}
+                    aria-label="Đóng lời mời"
+                    className="rounded-xl p-1.5 text-[#2F5375] hover:bg-black/5"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={inviteJoinBusy}
-                  onClick={() => void handleBannerAcceptInvite(bannerInviteCode)}
-                  className="rounded-xl bg-[#3d7c57] px-3.5 py-1.5 font-extrabold text-white shadow-xs hover:bg-[#316647] disabled:opacity-55"
-                >
-                  {inviteJoinBusy ? 'Đang vào...' : 'Tham gia bảng chung'}
-                </button>
-                <button
-                  type="button"
-                  disabled={inviteJoinBusy}
-                  onClick={() => void handleSwitchAccountForInvite(bannerInviteCode)}
-                  className="rounded-xl border border-[#bcd8ef] bg-white px-3 py-1.5 font-bold text-[#1d456b] hover:bg-[#f5faff]"
-                >
-                  Đổi tài khoản khác
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIncomingInvites([]);
-                    clearPendingInviteState();
-                  }}
-                  aria-label="Đóng lời mời"
-                  className="rounded-xl p-1.5 text-[#2c5478] hover:bg-black/5"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              {inviteBannerError && (
+                <p className="rounded-xl bg-[#FDECEA] px-3 py-2 text-xs font-semibold text-[#B8524B]">
+                  {inviteBannerError}
+                </p>
+              )}
             </div>
+          )}
 
-            {inviteBannerError && (
-              <p className="rounded-xl bg-[#fde8ea] px-3 py-2 text-xs font-bold text-[#a6343e]">
-                {inviteBannerError}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Acrylic Wooden Board Outer Frame */}
+        {/* Warm Stationery Studio Container (Full-bleed on mobile, soft 1px border on desktop) */}
         <div
-          className={`${surfaceClass} relative rounded-[32px] border-[8px] p-3 sm:p-6 ${
-            isNight ? 'border-[#332319]' : 'border-[#b68655]'
+          className={`${surfaceClass} relative rounded-none border-0 p-0 sm:rounded-[28px] sm:border sm:p-6 ${
+            isNight ? 'sm:border-[#2C2621]' : 'sm:border-[#E6DDD0]'
           }`}
         >
-          <PuffyHeartSticker
-            color={ownerHeart}
-            size={24}
-            className="pointer-events-none absolute right-5 top-3 hidden sm:block"
+          <AppTopBar
+            boardTitle={store.profile.boardTitle || DEFAULT_BOARD_TITLE}
+            selectedDate={selectedDate}
+            todayKey={todayKey}
+            theme={theme}
+            isDuo={isDuo}
+            hasOwnPendingInvite={hasOwnPendingInvite}
+            ownerNick={ownerNick}
+            partnerNick={partnerNick}
+            ownerHeart={ownerHeart}
+            partnerHeart={partnerHeart}
+            partnerOnline={partnerOnline}
+            streakCount={streakCount}
+            shieldsAvailable={streakDetails.shieldsAvailable}
+            isCloudSignedIn={Boolean(cloudUser)}
+            syncStatus={syncStatus}
+            isDevAdmin={isDevAdminEmail(activeAccountEmail)}
+            warmAmberOn={warmAmberOn}
+            onSelectDate={setSelectedDate}
+            onOpenShare={() => setShareOpen(true)}
+            onOpenWardrobe={() => setWardrobeOpen(true)}
+            onOpenSearch={() => setSearchOpen(true)}
+            onActivatePrivacyShield={() => {
+              setShieldPinInput('');
+              setShieldPinError('');
+              setPrivacyShieldOn(true);
+            }}
+            onOpenCozyDesk={() => setCozyDeskOpen(true)}
+            onToggleTheme={toggleTheme}
+            onToggleWarmAmber={() => setWarmAmberOn((v) => !v)}
+            onOpenWindDown={() => setWindDownOpen(true)}
+            onOpenSnapshot={() => setSnapshotOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
-          <PressedFlower className="pointer-events-none absolute bottom-3 right-4 hidden opacity-85 lg:block" />
-
-          {/* Clean, Uncluttered Top Header */}
-          <header className="mb-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <PuffyWord
-                text={(store.profile.boardTitle || DEFAULT_BOARD_TITLE).toUpperCase()}
-              />
-
-              <button
-                type="button"
-                onClick={() => setShareOpen(true)}
-                className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-extrabold shadow-xs transition ${
-                  isDuo
-                    ? 'border-transparent bg-[#3d7c57] text-white hover:bg-[#316647]'
-                    : hasOwnPendingInvite
-                      ? 'border-[#8fc2ea] bg-[#eef7fe] text-[#194063] hover:bg-[#dfeffc]'
-                      : isNight
-                        ? 'border-[#6b4f3a] bg-[#2c2119] text-[#f4e8d6] hover:bg-[#3a2b21]'
-                        : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619] hover:bg-[#f2e6d3]'
-                }`}
-              >
-                {isDuo ? (
-                  <>
-                    <Users className="h-3.5 w-3.5" />
-                    <span>
-                      {HEART_BADGE_META[ownerHeart].emoji} {ownerNick} &{' '}
-                      {HEART_BADGE_META[partnerHeart].emoji} {partnerNick}
-                    </span>
-                    {partnerOnline && (
-                      <span
-                        title="Đang online cùng nhau"
-                        className="h-2 w-2 rounded-full bg-[#8cf0a8]"
-                      />
-                    )}
-                  </>
-                ) : hasOwnPendingInvite ? (
-                  <>
-                    <UserPlus className="h-3.5 w-3.5 text-[#2e6da4]" />
-                    <span>Link mời đang mở</span>
-                    <span className="h-2 w-2 rounded-full bg-[#3a75a8]" />
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="h-3.5 w-3.5" />
-                    <span>Mời bạn</span>
-                  </>
-                )}
-              </button>
-
-              <span
-                title={
-                  streakDetails.shieldsAvailable > 0
-                    ? `Chuỗi ${streakCount} ngày • Có ${streakDetails.shieldsAvailable} Thẻ Ngủ Đông 🐾 tự bảo vệ chuỗi khi bạn nghỉ 1 ngày`
-                    : 'Chuỗi ngày check-in liên tiếp (mỗi 7 ngày tích lũy được 1 Thẻ Ngủ Đông 🐾 bảo vệ chuỗi)'
-                }
-                className="inline-flex items-center gap-1 rounded-full bg-[#b57a29] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-xs"
-              >
-                <Flame className="h-3 w-3" /> {streakCount} ngày
-                {streakDetails.shieldsAvailable > 0 && (
-                  <span className="ml-0.5 rounded-full bg-white/20 px-1.5 text-[10px]">
-                    🐾{streakDetails.shieldsAvailable}
-                  </span>
-                )}
-              </span>
-
-              {cloudUser && (
-                <span className="hidden items-center gap-1 rounded-full bg-[#3d7c57] px-2.5 py-1 text-[11px] font-bold text-white sm:inline-flex">
-                  <Cloud className="h-3 w-3" /> {syncStatus}
-                </span>
-              )}
-
-              {isDevAdminEmail(activeAccountEmail) && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#4a3425] px-2.5 py-1 text-[10px] font-extrabold text-[#ffd978] shadow-xs">
-                  🛠️ DEV
-                </span>
-              )}
-            </div>
-
-            {/* Date Picker + Streamlined Utility Actions */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div
-                className={`flex items-center gap-1 rounded-2xl border px-2 py-1 shadow-xs ${
-                  isNight
-                    ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
-                    : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate((d) => shiftDateKey(d, -1))}
-                  aria-label="Ngày trước"
-                  className="rounded-xl p-1 hover:bg-black/10"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate(todayKey)}
-                  className="px-2 text-xs font-extrabold"
-                >
-                  {formatDisplayDateVi(selectedDate)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate((d) => shiftDateKey(d, 1))}
-                  aria-label="Ngày sau"
-                  className="rounded-xl p-1 hover:bg-black/10"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                title="Tìm kiếm (Cmd + K)"
-                className={`inline-flex items-center rounded-2xl border p-2 text-xs font-bold shadow-xs ${
-                  isNight
-                    ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
-                    : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
-                }`}
-              >
-                <Search className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShieldPinInput('');
-                  setShieldPinError('');
-                  setPrivacyShieldOn(true);
-                }}
-                title="Che màn hình riêng tư (Cmd + Shift + L)"
-                className={`inline-flex items-center rounded-2xl border p-2 text-xs font-bold shadow-xs transition ${
-                  isNight
-                    ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6] hover:bg-[#3a2b20]'
-                    : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619] hover:bg-[#f2e6d3]'
-                }`}
-              >
-                <EyeOff className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCozyDeskOpen(true)}
-                title="Chế độ Đồng hồ bàn học Lofi toàn màn hình"
-                className={`inline-flex items-center rounded-2xl border p-2 text-xs font-bold shadow-xs transition ${
-                  isNight
-                    ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6] hover:bg-[#3a2b20]'
-                    : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619] hover:bg-[#f2e6d3]'
-                }`}
-              >
-                <Clock className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleTheme}
-                title="Đổi giao diện Sáng / Đêm"
-                className={`inline-flex items-center rounded-2xl border p-2 text-xs font-extrabold shadow-xs transition ${
-                  isNight
-                    ? 'border-[#7c5d43] bg-[#3b2c22] text-[#ffe8ad]'
-                    : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
-                }`}
-              >
-                {isNight ? (
-                  <Sun className="h-4 w-4 text-[#ffd978]" />
-                ) : (
-                  <Moon className="h-4 w-4 text-[#3a75a8]" />
-                )}
-              </button>
-
-              {isNight && (
-                <button
-                  type="button"
-                  onClick={() => setWarmAmberOn((v) => !v)}
-                  title="Ánh nến hổ phách dịu mắt ban đêm"
-                  className={`inline-flex items-center rounded-2xl border px-2.5 py-2 text-xs font-extrabold shadow-xs transition ${
-                    warmAmberOn
-                      ? 'border-[#d4943b] bg-[#5c3c18] text-[#ffe1a6]'
-                      : 'border-[#614835] bg-[#2c2119] text-[#d6c2aa]'
-                  }`}
-                >
-                  🕯️
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setWindDownOpen(true)}
-                title="Tổng kết nhanh cuối ngày"
-                className="inline-flex items-center gap-1 rounded-2xl bg-[#b95567] px-2.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#9f4555]"
-              >
-                <MoonStar className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Chốt ngày</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSnapshotOpen(true)}
-                className="inline-flex items-center gap-1 rounded-2xl bg-[#4a3425] px-3 py-2 text-xs font-extrabold text-[#fdf7ed] shadow-sm transition hover:opacity-90"
-              >
-                <Download className="h-3.5 w-3.5 text-[#f7dc88]" />
-                <span>Xuất thẻ ngày</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                aria-label="Cài đặt"
-                className={`rounded-2xl border p-2 shadow-xs ${
-                  isNight
-                    ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
-                    : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
-                }`}
-              >
-                <Settings className="h-4 w-4" />
-              </button>
-            </div>
-          </header>
 
           {/* Main 2-Column Studio Grid */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -2263,9 +2222,12 @@ export function CatyBoardApp() {
                   entryDate={selectedDate}
                   isPlayingMusic={Boolean(activeTrack)}
                   completedCount={completedRemindersCount}
-                  totalCount={dayReminders.length}
+                  totalCount={activeDayRemindersCount}
                   fishPoints={fishPoints}
                   activeDecor={store.profile.activeDecor}
+                  outfit1={outfit1}
+                  outfit2={outfit2}
+                  onOpenWardrobe={() => setWardrobeOpen(true)}
                   onToggleDecor={handleToggleDecor}
                   sharing={store.sharing}
                   partnerOnline={partnerOnline}
@@ -2292,7 +2254,11 @@ export function CatyBoardApp() {
                     tracks: [trk, ...prev.tracks],
                     syncedTrack: isDuo ? trk : prev.syncedTrack,
                   }));
-                  queueSync({ id: `trk-${trk.id}`, kind: 'upsert_track', track: trk });
+                  queueSync({
+                    id: `trk-${trk.id}`,
+                    kind: 'upsert_track',
+                    track: trk,
+                  });
                 }}
                 onUpdateTrack={(updated: MusicTrack) => {
                   updateStore((prev) => ({
@@ -2313,7 +2279,11 @@ export function CatyBoardApp() {
                     tracks: prev.tracks.filter((t) => t.id !== id),
                   }));
                   if (activeTrack?.id === id) setActiveTrack(null);
-                  queueSync({ id: `trk-${id}`, kind: 'delete_track', itemId: id });
+                  queueSync({
+                    id: `trk-${id}`,
+                    kind: 'delete_track',
+                    itemId: id,
+                  });
                 }}
                 onPinSongToDay={(trk) =>
                   updateDayEntry({
@@ -2336,41 +2306,39 @@ export function CatyBoardApp() {
               />
             </aside>
 
-            {/* Right Corkboard Content Column */}
+            {/* Right Content Column */}
             <main
               className={`space-y-4 lg:col-span-8 ${
                 activeTab === 'music' ? 'hidden lg:block' : 'block'
               }`}
             >
-              {/* Desktop 3-Tab Switcher (Music is already docked on the left column on Desktop) */}
+              {/* Desktop 3-Tab Switcher */}
               <nav className="hidden flex-wrap gap-1.5 md:flex">
-                {navTabs
-                  .filter((t) => t.id !== 'music')
-                  .map((tab) => {
-                    const selected =
-                      activeTab === tab.id ||
-                      (activeTab === 'music' && tab.id === 'overview');
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold shadow-xs transition ${
-                          selected
-                            ? 'bg-[#3a75a8] text-white shadow-sm'
-                            : isNight
-                              ? 'bg-[#2c2119]/90 text-[#efe2cf] hover:bg-[#3b2d22]'
-                              : 'bg-[#fbf5e9] text-[#463122] hover:bg-[#f2e6d3]'
-                        }`}
-                      >
-                        {tab.icon}
-                        {tab.label}
-                      </button>
-                    );
-                  })}
+                {desktopTabs.map((tab) => {
+                  const selected =
+                    activeTab === tab.id ||
+                    (activeTab === 'music' && tab.id === 'overview');
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                        selected
+                          ? 'border-[#2C2520] bg-[#2C2520] text-[#FAF7F2] shadow-2xs'
+                          : isNight
+                            ? 'border-[#302A24] bg-[#1D1916] text-[#D8CEC2] hover:bg-[#26211D]'
+                            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#52473E] hover:bg-[#F3ECE1]'
+                      }`}
+                    >
+                      {tab.icon}
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </nav>
 
-              {/* Mobile Cat Window + Daily Fortune on Today View */}
+              {/* Mobile Compact Cat Banner on Today View */}
               <div className="lg:hidden">
                 {activeTab === 'overview' && (
                   <CatCompanion
@@ -2383,9 +2351,12 @@ export function CatyBoardApp() {
                     entryDate={selectedDate}
                     isPlayingMusic={Boolean(activeTrack)}
                     completedCount={completedRemindersCount}
-                    totalCount={dayReminders.length}
+                    totalCount={activeDayRemindersCount}
                     fishPoints={fishPoints}
                     activeDecor={store.profile.activeDecor}
+                    outfit1={outfit1}
+                    outfit2={outfit2}
+                    onOpenWardrobe={() => setWardrobeOpen(true)}
                     onToggleDecor={handleToggleDecor}
                     sharing={store.sharing}
                     partnerOnline={partnerOnline}
@@ -2403,10 +2374,9 @@ export function CatyBoardApp() {
                 )}
               </div>
 
-              {/* TAB 1: HÔM NAY (Clean, Breathable Desk) */}
+              {/* TAB 1: HÔM NAY */}
               {(activeTab === 'overview' || activeTab === 'music') && (
-                <div className="space-y-4">
-                  {/* Unified 2-Second Check-in & Quick Action Bar */}
+                <div className="space-y-3.5">
                   <QuickCheckinCard
                     dayEntry={dayEntry}
                     theme={theme}
@@ -2429,9 +2399,8 @@ export function CatyBoardApp() {
                     }}
                   />
 
-                  {/* Interactive Soul Pill Jar Card */}
                   <MiniCapsuleJarCard
-                    notes={store.notes}
+                    notes={visibleStore.notes}
                     theme={theme}
                     onOpenJar={(mode) => {
                       setCapsuleJarMode(mode);
@@ -2440,53 +2409,61 @@ export function CatyBoardApp() {
                     onOpenBonfire={() => setBonfireOpen(true)}
                   />
 
-                  {/* Compact Summary Strip */}
-                  <div className="grid grid-cols-3 gap-2">
+                  {/* Soft Bento Summary Strip */}
+                  <div className="grid grid-cols-3 gap-2.5">
                     <button
                       type="button"
                       onClick={() => setActiveTab('memories')}
-                      className={`rounded-2xl border px-3 py-2 text-left shadow-2xs transition ${
+                      className={`stationery-card rounded-2xl border px-3 py-2.5 text-left transition ${
                         isNight
-                          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
-                          : 'border-[#d6be9c] bg-[#fbf5e9] text-[#382619]'
+                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
                       }`}
                     >
-                      <div className="text-[10px] font-bold opacity-75">Ảnh hôm nay</div>
-                      <div className="text-sm font-extrabold">
+                      <div className="text-[10px] font-medium opacity-65">
+                        Ảnh hôm nay
+                      </div>
+                      <div className="mt-0.5 text-sm font-bold">
                         {dayPhotos.length} tấm
                       </div>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => {
                         setPlannerSection('reminders');
                         setActiveTab('planner');
                       }}
-                      className={`rounded-2xl border px-3 py-2 text-left shadow-2xs transition ${
+                      className={`stationery-card rounded-2xl border px-3 py-2.5 text-left transition ${
                         isNight
-                          ? 'border-[#46684f] bg-[#213125] text-[#d6f3de]'
-                          : 'border-[#b7d9bf] bg-[#eef7f0] text-[#214f2d]'
+                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
                       }`}
                     >
-                      <div className="text-[10px] font-bold opacity-80">Việc hoàn thành</div>
-                      <div className="text-sm font-extrabold">
-                        {completedRemindersCount}/{dayReminders.length}
+                      <div className="text-[10px] font-medium opacity-65">
+                        Việc hoàn thành
+                      </div>
+                      <div className="mt-0.5 text-sm font-bold text-[#487A58]">
+                        {completedRemindersCount}/{activeDayRemindersCount}
                       </div>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => {
                         setPlannerSection('finance');
                         setActiveTab('planner');
                       }}
-                      className={`rounded-2xl border px-3 py-2 text-left shadow-2xs transition ${
+                      className={`stationery-card rounded-2xl border px-3 py-2.5 text-left transition ${
                         isNight
-                          ? 'border-[#6f4448] bg-[#362325] text-[#f8d5d8]'
-                          : 'border-[#e8bec2] bg-[#fdf1f2] text-[#732d34]'
+                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
                       }`}
                     >
-                      <div className="text-[10px] font-bold opacity-80">Chi hôm nay</div>
-                      <div className="truncate text-sm font-extrabold">
+                      <div className="text-[10px] font-medium opacity-65">
+                        Chi hôm nay
+                      </div>
+                      <div className="mt-0.5 truncate text-sm font-bold text-[#B86B4B]">
                         {formatVnd(dayExpense)}
                       </div>
                     </button>
@@ -2497,10 +2474,10 @@ export function CatyBoardApp() {
                     <button
                       type="button"
                       onClick={() => setSelectedDate(throwbackPhoto.entryDate)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left text-xs shadow-xs transition hover:-translate-y-0.5 ${
+                      className={`stationery-card flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition hover:-translate-y-0.5 ${
                         isNight
-                          ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
-                          : 'border-[#d6be9c] bg-[#fbf5e9] text-[#382619]'
+                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
@@ -2508,25 +2485,24 @@ export function CatyBoardApp() {
                           src={throwbackPhoto.dataUrl}
                           alt={throwbackPhoto.caption}
                           loading="lazy"
-                          className="h-11 w-14 shrink-0 rounded-md object-cover ring-2 ring-white shadow-xs"
+                          className="h-11 w-14 shrink-0 rounded-lg object-cover"
                         />
                         <div className="min-w-0">
-                          <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-[#b57a29]">
+                          <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-[#B86B4B]">
                             <History className="h-3 w-3" />
                             Ký ức ngày {formatShortDate(throwbackPhoto.entryDate)}
                           </div>
-                          <div className="truncate font-bold">
+                          <div className="truncate font-semibold">
                             “{throwbackPhoto.caption}”
                           </div>
                         </div>
                       </div>
-                      <span className="shrink-0 rounded-full bg-[#3a75a8] px-2.5 py-1 text-[10px] font-extrabold text-white">
+                      <span className="shrink-0 rounded-full bg-[#B86B4B]/15 px-2.5 py-1 text-[10px] font-semibold text-[#B86B4B]">
                         Xem lại
                       </span>
                     </button>
                   )}
 
-                  {/* Polaroid Section (shown when photos exist or composer toggled) */}
                   {(dayPhotos.length > 0 || quickComposers.photo) && (
                     <PolaroidGallery
                       entryDate={selectedDate}
@@ -2540,7 +2516,6 @@ export function CatyBoardApp() {
                     />
                   )}
 
-                  {/* Voice Memos (only shown on Today when memos exist or toggled open) */}
                   {(dayVoices.length > 0 || quickComposers.voice) && (
                     <VoiceMemoCard
                       entryDate={selectedDate}
@@ -2552,7 +2527,6 @@ export function CatyBoardApp() {
                     />
                   )}
 
-                  {/* Notes & Letters (only shown on Today when notes exist or toggled open) */}
                   {(dayNotes.length > 0 || quickComposers.note) && (
                     <div
                       className={
@@ -2578,7 +2552,6 @@ export function CatyBoardApp() {
                     </div>
                   )}
 
-                  {/* Reminders (only shown on Today when tasks exist or toggled open) */}
                   {(dayReminders.length > 0 || quickComposers.reminder) && (
                     <RemindersPanel
                       entryDate={selectedDate}
@@ -2587,18 +2560,19 @@ export function CatyBoardApp() {
                       theme={theme}
                       onAddReminder={handleAddReminder}
                       onToggleReminder={handleToggleReminder}
+                      onUpdateReminder={handleUpdateReminder}
                       onDeleteReminder={handleDeleteReminder}
                     />
                   )}
                 </div>
               )}
 
-              {/* TAB 2: KỶ NIỆM (Album Lịch Tháng + Ảnh Ngày Đang Chọn) */}
+              {/* TAB 2: KỶ NIỆM */}
               {activeTab === 'memories' && (
                 <div className="space-y-4">
                   <ScrapbookCalendar
                     selectedDate={selectedDate}
-                    store={store}
+                    store={visibleStore}
                     theme={theme}
                     onSelectDate={(dateKey) => {
                       setSelectedDate(dateKey);
@@ -2617,7 +2591,7 @@ export function CatyBoardApp() {
                 </div>
               )}
 
-              {/* TAB 3: SỔ TAY (Việc làm + Chi tiêu + Ghi chú & Tâm thư) */}
+              {/* TAB 3: SỔ TAY */}
               {activeTab === 'planner' && (
                 <div className="space-y-4">
                   <div className="flex flex-wrap gap-1.5">
@@ -2626,12 +2600,14 @@ export function CatyBoardApp() {
                         { id: 'all', label: 'Tất cả' },
                         {
                           id: 'reminders',
-                          label: `Nhắc việc (${dayReminders.length})`,
+                          label: `Nhắc việc (${activeDayRemindersCount})`,
                         },
                         { id: 'finance', label: 'Chi tiêu & Tiết kiệm' },
                         {
                           id: 'notes',
-                          label: `Ghi chú & Thư (${dayNotes.length})`,
+                          label: `Ghi chú & Âm thanh (${
+                            dayNotes.length + dayVoices.length
+                          })`,
                         },
                       ] as { id: PlannerSection; label: string }[]
                     ).map((sec) => (
@@ -2639,12 +2615,12 @@ export function CatyBoardApp() {
                         key={sec.id}
                         type="button"
                         onClick={() => setPlannerSection(sec.id)}
-                        className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                           plannerSection === sec.id
-                            ? 'bg-[#3d7c57] text-white shadow-2xs'
+                            ? 'border-[#487A58] bg-[#487A58] text-white'
                             : isNight
-                              ? 'bg-[#2c2119] text-[#efe2cf]'
-                              : 'bg-[#fbf5e9] text-[#463122]'
+                              ? 'border-[#302A24] bg-[#1D1916] text-[#D8CEC2]'
+                              : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#52473E]'
                         }`}
                       >
                         {sec.label}
@@ -2652,7 +2628,8 @@ export function CatyBoardApp() {
                     ))}
                   </div>
 
-                  {(plannerSection === 'all' || plannerSection === 'reminders') && (
+                  {(plannerSection === 'all' ||
+                    plannerSection === 'reminders') && (
                     <RemindersPanel
                       entryDate={selectedDate}
                       reminders={dayReminders}
@@ -2660,15 +2637,17 @@ export function CatyBoardApp() {
                       theme={theme}
                       onAddReminder={handleAddReminder}
                       onToggleReminder={handleToggleReminder}
+                      onUpdateReminder={handleUpdateReminder}
                       onDeleteReminder={handleDeleteReminder}
                     />
                   )}
 
-                  {(plannerSection === 'all' || plannerSection === 'finance') && (
+                  {(plannerSection === 'all' ||
+                    plannerSection === 'finance') && (
                     <FinancePanel
                       entryDate={selectedDate}
                       dayEntries={dayFinance}
-                      allFinance={store.finance}
+                      allFinance={visibleStore.finance}
                       monthlyBudget={store.profile.monthlyBudget}
                       savingGoal={store.profile.savingGoal}
                       sharing={store.sharing}
@@ -2728,90 +2707,86 @@ export function CatyBoardApp() {
         </div>
       </div>
 
-      {/* Mobile Floating Mini-Player Strip (stays visible while browsing Today, Memories, or Planner!) */}
-      {activeTrack && activeTab !== 'music' && (
-        <div className="fixed inset-x-3 bottom-16 z-40 flex items-center justify-between gap-2 rounded-2xl border border-[#5e4635] bg-[#221913]/95 px-3 py-2 text-xs text-[#cbf5d5] shadow-xl backdrop-blur-md md:hidden">
-          <button
-            type="button"
-            onClick={() => setActiveTab('music')}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left"
-          >
-            <Disc3
-              className="h-4 w-4 shrink-0 animate-spin text-[#7ec3f7]"
-              style={{ animationDuration: '4s' }}
-            />
-            <span className="truncate font-bold">{activeTrack.title}</span>
-          </button>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={handleStepMiniPlayerNext}
-              aria-label="Bài tiếp theo"
-              className="rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20"
-            >
-              <SkipForward className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTrack(null)}
-              aria-label="Dừng nhạc"
-              className="rounded-lg bg-[#b95567] p-1.5 text-white"
-            >
-              <Square className="h-3 w-3 fill-current" />
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Floating Bottom Pill Dock + Quick Add Sheet on Mobile */}
+      <MobileDock
+        activeTab={activeTab}
+        theme={theme}
+        activeTrack={activeTrack}
+        onSelectTab={setActiveTab}
+        onStepNextTrack={handleStepMiniPlayerNext}
+        onStopTrack={() => handleSelectTrack(null)}
+        onQuickAddPhoto={() => {
+          setQuickComposers((prev) => ({ ...prev, photo: true }));
+          setActiveTab('overview');
+        }}
+        onQuickAddReminder={() => {
+          setQuickComposers((prev) => ({ ...prev, reminder: true }));
+          setActiveTab('overview');
+        }}
+        onQuickAddVoice={() => {
+          setQuickComposers((prev) => ({ ...prev, voice: true }));
+          setActiveTab('overview');
+        }}
+        onQuickAddNote={() => {
+          setQuickComposers((prev) => ({ ...prev, note: true }));
+          setActiveTab('overview');
+        }}
+        onQuickAddCapsule={() => {
+          setCapsuleJarMode('compose');
+          setCapsuleJarOpen(true);
+        }}
+        onQuickAddFinance={() => {
+          setPlannerSection('finance');
+          setActiveTab('planner');
+        }}
+      />
 
-      {/* Clean 4-Tab Mobile Bottom Sticky Navigation Bar */}
-      <nav
-        className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 gap-1 border-t px-2 py-2 backdrop-blur-md md:hidden ${
-          isNight
-            ? 'border-[#4a3728] bg-[#241b14]/95 text-[#f4e8d6]'
-            : 'border-[#d6bc98] bg-[#fbf5e9]/95 text-[#382619]'
-        }`}
-      >
-        {navTabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold transition ${
-              activeTab === tab.id
-                ? 'bg-[#3a75a8] text-white shadow-2xs'
-                : 'opacity-75'
-            }`}
-          >
-            {tab.icon}
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </nav>
+      {/* Cat Wardrobe Modal (45° Back-View Looking Into Standing Arch Mirror) */}
+      {wardrobeOpen && (
+        <CatWardrobeModal
+          isOpen={wardrobeOpen}
+          onClose={() => setWardrobeOpen(false)}
+          isDuo={isDuo}
+          catName={store.profile.catName}
+          partnerCatName={store.profile.partnerCatName || 'Latte'}
+          outfit1={outfit1}
+          outfit2={outfit2}
+          theme={theme}
+          onSaveOutfit={handleSaveWardrobeOutfit}
+        />
+      )}
 
       {/* Global Search Command Modal (Cmd+K) */}
       {searchOpen && (
         <SearchCommandModal
           isOpen={searchOpen}
           onClose={() => setSearchOpen(false)}
-          store={store}
+          store={visibleStore}
           onSelectHit={handleSelectSearchHit}
         />
       )}
 
-      {/* Shared 2-Person Board Invite & Mutual Nicknames Modal */}
+      {/* Shared Co-Owners Modal */}
       {shareOpen && (
         <SharedBoardModal
           isOpen={shareOpen}
           onClose={() => setShareOpen(false)}
           sharing={store.sharing}
+          syncScope={sharingSyncMeta.syncScope}
+          sharedSince={sharingSyncMeta.sharedSince}
           catName={store.profile.catName}
           partnerCatName={store.profile.partnerCatName}
           isCloudSignedIn={Boolean(cloudUser)}
           onlineCount={onlineMembers.length}
           onInviteByEmail={handleInviteByEmail}
+          onUpdateSyncScope={handleUpdateSyncScope}
           onJoinByCode={joinSharedBoardByCode}
           onRevokeInvite={handleRevokeInvite}
-          onRenameMember={(role: MemberRole, nickname: string, heartColor: HeartColor) => {
+          onRenameMember={(
+            role: MemberRole,
+            nickname: string,
+            heartColor: HeartColor
+          ) => {
             const nextSharing = renameMember(
               store.sharing,
               role,
@@ -2819,10 +2794,8 @@ export function CatyBoardApp() {
               heartColor
             );
             updateStore((prev) => ({ ...prev, sharing: nextSharing }));
-            const client = getSupabaseClient(cloudConfig);
-            if (client && cloudUser && store.sharing.boardId) {
-              void syncMemberNicknamesToSupabase(
-                client,
+            if (cloudUser && store.sharing.boardId) {
+              void repo.syncMemberNicknames(
                 store.sharing.boardId,
                 nextSharing.members
               );
@@ -2880,7 +2853,7 @@ export function CatyBoardApp() {
         />
       )}
 
-      {/* End-User Settings Modal (Dev tools strictly unlocked only for huynhphuclam147@gmail.com) */}
+      {/* Settings Modal */}
       {settingsOpen && (
         <SyncSettingsModal
           isOpen={settingsOpen}
@@ -2912,7 +2885,7 @@ export function CatyBoardApp() {
           isOpen={capsuleJarOpen}
           initialMode={capsuleJarMode}
           entryDate={selectedDate}
-          notes={store.notes}
+          notes={visibleStore.notes}
           sharing={store.sharing}
           journalPin={store.profile.journalPin}
           theme={theme}
@@ -2933,7 +2906,7 @@ export function CatyBoardApp() {
         />
       )}
 
-      {/* Warm Amber Candlelight Eye-Comfort Filter for Night Journaling */}
+      {/* Warm Amber Candlelight Eye-Comfort Filter */}
       {isNight && warmAmberOn && (
         <div
           aria-hidden="true"
@@ -2956,19 +2929,17 @@ export function CatyBoardApp() {
         />
       )}
 
-      {/* 1-Tap Public Privacy Shield Overlay (hides notes/photos/finance in public while music keeps playing!) */}
+      {/* 1-Tap Public Privacy Shield Overlay */}
       {privacyShieldOn && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1510]/85 p-4 backdrop-blur-xl">
-          <div className="w-full max-w-sm space-y-3.5 rounded-3xl border-2 border-[#c89d6d] bg-[#faf3e3] p-6 text-center text-[#382619] shadow-2xl">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3d7c57] text-white shadow-sm">
-              <Shield className="h-6 w-6" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/85 p-4 backdrop-blur-xl">
+          <div className="w-full max-w-sm space-y-3.5 rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-6 text-center text-[#2C2520] shadow-2xl">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#487A58]/15 text-[#487A58]">
+              <Shield className="h-6 w-6" strokeWidth={1.75} />
             </div>
             <div>
-              <h2 className="text-base font-extrabold">
-                Màn hình đang che
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[#6b5340]">
-                Nhạc vẫn tiếp tục phát.
+              <h2 className="text-base font-bold">Màn hình đang che</h2>
+              <p className="mt-1 text-xs leading-relaxed text-[#786E65]">
+                Nhạc Lofi vẫn tiếp tục phát bình thường.
               </p>
             </div>
 
@@ -2983,17 +2954,17 @@ export function CatyBoardApp() {
                     value={shieldPinInput}
                     onChange={(e) => setShieldPinInput(e.target.value)}
                     placeholder="Nhập mã PIN để mở..."
-                    className="flex-1 rounded-xl border border-[#cbb08c] bg-white px-3 py-2 text-xs text-[#382619] outline-none"
+                    className="flex-1 rounded-xl border border-[#E2D7C7] bg-white px-3 py-2 text-xs text-[#2C2520] outline-none"
                   />
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#3d7c57] px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#316647]"
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#487A58] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B6649]"
                   >
                     <Unlock className="h-3.5 w-3.5" /> Mở
                   </button>
                 </div>
                 {shieldPinError && (
-                  <p className="text-xs font-bold text-[#c54650]">
+                  <p className="text-xs font-semibold text-[#B8524B]">
                     {shieldPinError}
                   </p>
                 )}
@@ -3002,7 +2973,7 @@ export function CatyBoardApp() {
               <button
                 type="button"
                 onClick={() => void handleUnlockPrivacyShield()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#3d7c57] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#316647]"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#487A58] py-2.5 text-xs font-semibold text-white hover:bg-[#3B6649]"
               >
                 <Lock className="h-3.5 w-3.5" /> Mở lại màn hình
               </button>
@@ -3011,19 +2982,19 @@ export function CatyBoardApp() {
         </div>
       )}
 
-      {/* Password Recovery Modal when user clicks reset link from Email */}
+      {/* Password Recovery Modal */}
       {passwordRecoveryOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <form
             onSubmit={(e) => void handleSaveRecoveredPassword(e)}
-            className="w-full max-w-sm space-y-3 rounded-3xl border-2 border-[#c89d6d] bg-[#faf3e3] p-5 text-[#382619] shadow-2xl"
+            className="w-full max-w-sm space-y-3 rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-5 text-[#2C2520] shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-extrabold">Đặt mật khẩu mới</h2>
+              <h2 className="text-sm font-bold">Đặt mật khẩu mới</h2>
               <button
                 type="button"
                 onClick={() => setPasswordRecoveryOpen(false)}
-                className="rounded-full bg-[#efe2cc] p-1.5 hover:bg-[#e4d2b6]"
+                className="rounded-full bg-[#F2ECE1] p-1.5 hover:bg-[#E8DFD0]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3034,14 +3005,16 @@ export function CatyBoardApp() {
               value={newPasswordInput}
               onChange={(e) => setNewPasswordInput(e.target.value)}
               placeholder="Nhập mật khẩu mới (ít nhất 8 ký tự)"
-              className="w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-2 text-xs outline-none"
+              className="w-full rounded-xl border border-[#E2D7C7] bg-white px-3 py-2 text-xs outline-none"
             />
             {recoveryMsg && (
-              <p className="text-xs font-bold text-[#a6343e]">{recoveryMsg}</p>
+              <p className="text-xs font-semibold text-[#B8524B]">
+                {recoveryMsg}
+              </p>
             )}
             <button
               type="submit"
-              className="w-full rounded-2xl bg-[#3d7c57] py-2 text-xs font-extrabold text-white shadow-sm hover:bg-[#316647]"
+              className="w-full rounded-2xl bg-[#487A58] py-2 text-xs font-semibold text-white hover:bg-[#3B6649]"
             >
               Lưu mật khẩu mới
             </button>

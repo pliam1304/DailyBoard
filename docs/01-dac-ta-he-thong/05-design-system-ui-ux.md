@@ -2,55 +2,45 @@
 
 # 05. Design System & Trải Nghiệm Giao Diện (UI/UX)
 
-## 1. Triết Lý Thẩm Mỹ: Tactile Scrapbook & Lofi Desk
+## 1. Triết Lý Thẩm Mỹ: Warm Stationery × Soft Bento (v2)
 
-Thay vì giao diện dashboard phẳng lạnh, **Nhật Kí (`DailyBoard`)** mô phỏng cảm giác **một chiếc bảng ghim gỗ đặt cạnh cửa sổ bàn học**:
-- **Sạch & Tự nhiên:** Tuyệt đối không sử dụng icon AI (`Sparkles`, `✦`, `✨`) hay lời dẫn kiểu máy móc; chữ trên giao diện ngắn gọn, tiếng Việt tự nhiên.
-- **Có chiều sâu xúc giác:** Bề mặt bảng ghim, giấy ghi chú rách mép, băng keo Washi Tape nhiều họa tiết, ảnh Polaroid xoay nhẹ có thể lật 3D, niêm phong sáp trên tâm thư và hũ thủy tinh chứa viên nang.
-- **Biểu tượng đồng nhất:** Toàn bộ hệ thống icon sử dụng thư viện vector **`lucide-react`** sắc nét ở mọi mật độ điểm ảnh.
+Phiên bản v2 nâng cấp toàn diện ngôn ngữ thiết kế sang **Warm Stationery × Soft Bento** — giữ trọn chất liệu thủ công ấm áp của ảnh Polaroid, băng keo Washi và Hũ Viên Nang nhưng lược bỏ hoàn toàn viền gỗ 8px nặng nề và dải nút nhiều màu gây rối mắt trên điện thoại:
+- **Sạch & Tự nhiên:** Tuyệt đối không sử dụng icon AI (`Sparkles`, `✦`, `✨`) hay lời dẫn kiểu máy móc; chữ tiếng Việt tự nhiên, sử dụng font cục bộ **`Be Vietnam Pro`**.
+- **Viền mảnh tinh tế (`1px` Hairline):** Các thẻ `.stationery-card` dùng viền `1px` sắc nét với độ nổi rất nhẹ, giúp mắt tập trung vào ảnh và chữ viết.
+- **Biểu tượng đồng nhất:** Toàn bộ hệ thống icon dùng `lucide-react` kích thước chuẩn `16–18px` với `strokeWidth={1.75}`.
 
 ---
 
 ## 2. Hệ Thống Chủ Đề (Themes) & Tùy Biến Cá Nhân
 
 ### 2.1. Hai Chế Độ Sáng / Đêm Tự Động Theo Giờ
-- **`sunlit` (Ban ngày — 05:00 đến 18:59):** Nền giấy kem ấm `#efe4d2`, khung gỗ sáng `#b68655`, chữ nâu gỗ đậm `#382619`.
-- **`cozy-night` (Ban đêm — 19:00 đến 04:59):** Nền gỗ tối dịu mắt `#1e1713`, khung gỗ trầm `#332319`, chữ kem sáng `#f4e8d6`. Kèm nút bật **Ánh nến hổ phách** (`warmAmberOn`) phủ lớp lọc ấm dịu mắt khi viết nhật ký khuya.
-- Người dùng có thể bấm nút chuyển thủ công bất kỳ lúc nào; lựa chọn được lưu vào `profile.defaultTheme` và đồng bộ qua các thiết bị.
+- **`sunlit` (Ban ngày — 05:00 đến 18:59):** Nền giấy kem sáng `#FAF7F2`, bề mặt thẻ `#FCF9F4`, viền `#E6DDD0`, chữ mực ấm `#2C2520`.
+- **`cozy-night` (Ban đêm — 19:00 đến 04:59):** Nền đêm dịu mắt `#141210`, bề mặt thẻ `#1D1916`, viền `#302A24`, chữ kem `#F2ECE4`. Kèm bộ lọc **Ánh nến hổ phách** (`warmAmberOn`).
 
-### 2.2. 4 Chất Liệu Mặt Bảng & 2 Kiểu Chữ
-- **Mặt bảng (`boardTexture`):** `cork` (bảng bần cổ điển), `linen` (vải lanh ấm), `grid-paper` (giấy kẻ ô sổ tay), `walnut` (gỗ óc chó).
-- **Kiểu chữ (`fontStyle`):** `rounded` (tròn mềm dễ đọc) và `handwriting` (nét viết tay cho chú thích Polaroid & Ghi chú).
-
----
-
-## 3. Bảng Màu Hệ Thống (Color Tokens)
+### 2.2. Bảng Màu Hệ Thống (Color Tokens v2)
 
 | Nhóm màu | Mã Hex (Sunlit) | Mã Hex (Cozy Night) | Vai trò sử dụng |
 |---|---|---|---|
-| **Nền chính (Canvas)** | `#efe4d2` | `#1e1713` | Nền ngoài khung bảng |
-| **Bề mặt thẻ (Card)** | `#fbf5e9` | `#2c2119` | Thẻ nội dung, thanh điều hướng, input |
-| **Viền gỗ khung bảng** | `#b68655` | `#332319` | Khung ngoài 8px bo góc `32px` |
-| **Chữ chính** | `#382619` | `#f4e8d6` | Tiêu đề, nội dung chính |
-| **Xanh trời (`sky`)** | `#3a75a8` | `#3a75a8` | Nút hành động chính, tab đang chọn, trái tim mặc định Người 1 |
-| **Xanh mint (`sage`)** | `#3d7c57` | `#3d7c57` | Trạng thái đồng bộ, bảng chung 2 người, trái tim mặc định Người 2 |
-| **Hồng phấn (`blush`)** | `#b95567` | `#b95567` | Nút Chốt ngày, nhắc cảnh báo nhẹ, trái tim hồng |
-| **Kem ấm (`cream`)** | `#b57a29` | `#b57a29` | Chuỗi ngày (Streak), điểm nhấn kỷ niệm |
+| **Nền chính (Canvas)** | `#FAF7F2` | `#141210` | Nền trang toàn màn hình |
+| **Bề mặt thẻ (Card)** | `#FCF9F4` | `#1D1916` | `.stationery-card`, BottomSheet, Dock |
+| **Viền thẻ (`1px`)** | `#E6DDD0` | `#302A24` | Viền phân tách nhẹ nhàng |
+| **Chữ chính** | `#2C2520` | `#F2ECE4` | Tiêu đề, nội dung chính |
+| **Đất nung ấm (`Terracotta`)** | `#B86B4B` | `#B86B4B` | Điểm nhấn chính, nút Thêm nhanh `+`, Tủ đồ mèo |
+| **Xanh lá xô thơm (`Sage`)** | `#487A58` | `#487A58` | Trạng thái hoàn thành, Đồng sở hữu, Lưu dữ liệu |
 
 ---
 
-## 4. Kiến Trúc Bố Cục Responsive (Desktop vs Mobile PWA)
+## 3. Tối Ưu Giao Diện Điện Thoại (Mobile-First Architecture)
 
-### Trên Desktop (`lg` ≥ 1024px) — Lưới 12 cột (4 + 8)
-- **Cột trái (4 cột — Cố định):** Chứa `CatCompanion` (Cửa sổ Mèo), `LofiPlayer` (Phòng Nhạc) và `FocusPomodoroCard`. Cột này **luôn giữ mount liên tục** để nhạc YouTube/Spotify và âm thanh mưa rơi không bao giờ bị ngắt khi người dùng chuyển tab bên phải.
-- **Cột phải (8 cột — 3 Tab chính):**
-  1. `Hôm nay`: Check-in 2 giây, Hũ Viên Nang mini, dải tóm tắt nhanh, thẻ *Ký ức ngày cũ* và các thẻ nội dung ngày đang chọn.
-  2. `Kỷ niệm`: Lịch tháng Scrapbook + Album Polaroid.
-  3. `Sổ tay`: Lọc theo Tất cả / Nhắc việc / Chi tiêu & Tiết kiệm / Ghi chú & Thư.
+### 3.1. Mobile 1-Row TopBar (`50px`) + BottomSheet `•••`
+- Trên màn hình `< 1024px`, thanh đầu trang gom gọn thành **1 hàng duy nhất**: Tên bảng + chuyển ngày nhanh bên trái; nút Đồng hành, Đổi Sáng/Tối và nút **`•••`** mở `BottomSheet` tiện ích bên phải.
 
-### Trên Mobile / iPhone PWA (`< 768px`)
-- Thanh điều hướng cố định dưới đáy gồm **4 tab**: `Hôm nay`, `Kỷ niệm`, `Sổ tay`, `Phòng Nhạc`.
-- Khi đang phát nhạc mà chuyển sang tab khác, một **Floating Mini-Player Strip** nổi ngay phía trên thanh đáy cho phép chuyển bài tiếp theo hoặc dừng nhạc trong 1 chạm mà vẫn giữ `LofiPlayer` gắn trong DOM để không đứt luồng phát.
+### 3.2. Floating Bottom Pill Dock & Nút `+` Quick Add
+- Thanh điều hướng nổi bo tròn dưới đáy gồm `Hôm nay`, `Kỷ niệm`, nút trung tâm **`+` Ghi nhanh** (mở `BottomSheet` chọn Ảnh / Việc hẹn / Ghi âm & Tệp nhạc / Viên nang / Ghi chú / Chi tiêu), `Sổ tay` và `Nhạc`.
+- Màn hình `Hôm nay` mặc định đóng gọn các khung nhập liệu rỗng để không gian thoáng đãng ngay khi mở ứng dụng.
+
+### 3.3. Tủ Đồ Cho Mèo Góc Soi Gương 45° (`CatWardrobeModal`)
+- Bấm nút **Tủ đồ** ngay trên thẻ mèo mở phòng thay đồ tương tác: góc nhìn 3/4 từ phía sau lưng bạn mèo đang đứng trước chiếc gương vòm nghiêng 45°, bên trong gương phản chiếu đồng bộ mặt trước 3/4 cùng hơn 47 món trang phục nam/nữ/unisex qua 5 khe (`body`, `head`, `face`, `neck`, `prop`) và 6 màu lông.
 
 ---
 

@@ -453,3 +453,180 @@ export function isCapsuleNote(note: NoteItem): boolean {
 export function extractCapsulesFromNotes(notes: NoteItem[]): NoteItem[] {
   return notes.filter(isCapsuleNote);
 }
+
+export interface MysteryPillTemplate {
+  id: string;
+  title: string;
+  content: string;
+  colorId: CapsuleColorId;
+  prescriptionId: CapsulePrescriptionId;
+  charmId: CapsuleCharmId;
+  finishId: CapsuleFinishId;
+  scrollSkinId: CapsuleScrollSkinId;
+  vibe: 'mischief' | 'care' | 'boost' | 'sweet';
+}
+
+/**
+ * Pool of "viên thuốc bốc mù / ngựa" automatically drawn when the user drops
+ * a capsule without typing a message (or taps the Mystery Mix button).
+ */
+export const MYSTERY_PILLS: MysteryPillTemplate[] = [
+  {
+    id: 'poison-boba',
+    title: 'Thuốc độc trà sữa 😈',
+    content:
+      'Dính độc rồi nha quỉ zà! Người mở trúng viên này phải bao người kia 1 ly trà sữa full topping trong vòng 24 giờ tới, không được chối!',
+    colorId: 'lavender-mist',
+    prescriptionId: 'gratitude',
+    charmId: 'candy',
+    finishId: 'candy-stripe',
+    scrollSkinId: 'midnight-star',
+    vibe: 'mischief',
+  },
+  {
+    id: 'poison-hug',
+    title: 'Độc dược bám dính 😈',
+    content:
+      'Triệu chứng sau khi uống: tự dưng thấy nhớ người bỏ thuốc này gấp 3 lần bình thường. Thuốc giải duy nhất là nhắn ngay 1 tin dễ thương.',
+    colorId: 'berry-cream',
+    prescriptionId: 'miss',
+    charmId: 'cat-paw',
+    finishId: 'heart-stamp',
+    scrollSkinId: 'sakura-pink',
+    vibe: 'mischief',
+  },
+  {
+    id: 'anti-grumpy',
+    title: 'Thuốc trị quỉ zà khó ở 😈',
+    content:
+      'Uống 1 viên giảm ngay 99% triệu chứng cằn nhằn vô cớ. Tác dụng phụ: phải cười tươi 1 cái ngay lúc đọc dòng này.',
+    colorId: 'starlight-gold',
+    prescriptionId: 'gratitude',
+    charmId: 'origami-star',
+    finishId: 'star-dust',
+    scrollSkinId: 'parchment',
+    vibe: 'mischief',
+  },
+  {
+    id: 'cold-remedy',
+    title: 'Thuốc cảm ấm bụng 🤧',
+    content:
+      'Toa đặc trị sổ mũi, đau đầu & thời tiết thất thường: đi rót ngay 1 cốc nước ấm, đắp chăn kín chân và nghỉ mắt 15 phút nhé.',
+    colorId: 'amber-honey',
+    prescriptionId: 'tired',
+    charmId: 'clover',
+    finishId: 'gold-collar',
+    scrollSkinId: 'parchment',
+    vibe: 'care',
+  },
+  {
+    id: 'soothing-balm',
+    title: 'Thuốc xoa dịu tức thì 🫧',
+    content:
+      'Hít vào thật sâu 4 giây, thở ra thật chậm 6 giây... Hôm nay bạn đã cố gắng rất nhiều rồi, mọi chuyện còn lại để mai tính tiếp.',
+    colorId: 'ocean-pearl',
+    prescriptionId: 'sad',
+    charmId: 'crescent',
+    finishId: 'glossy',
+    scrollSkinId: 'lined-note',
+    vibe: 'care',
+  },
+  {
+    id: 'anti-sulk',
+    title: 'Viên kẹo hết dỗi 🧁',
+    content:
+      'Thẻ miễn giận hờn 1 lần! Dù vừa có chuyện gì hơi bực mình thì cho phép bản thân ăn một món ngon rồi xí xóa nhé.',
+    colorId: 'peach-milk',
+    prescriptionId: 'sad',
+    charmId: 'candy',
+    finishId: 'heart-stamp',
+    scrollSkinId: 'sakura-pink',
+    vibe: 'sweet',
+  },
+  {
+    id: 'sleep-potion',
+    title: 'Thuốc ngủ ngon không mộng mị 🌙',
+    content:
+      'Tắt bớt thông báo, đặt điện thoại xuống cạnh gối và nhắm mắt lại thôi. Chúc đêm nay ngủ thật sâu tới sáng.',
+    colorId: 'clear-firefly',
+    prescriptionId: 'tired',
+    charmId: 'crescent',
+    finishId: 'star-dust',
+    scrollSkinId: 'midnight-star',
+    vibe: 'care',
+  },
+  {
+    id: 'deadline-boost',
+    title: 'Vitamin vượt deadline ⚡',
+    content:
+      'Uống viên này xong tập trung đúng 25 phút không xao nhãng — làm xong tự thưởng 1 bữa thật ngon!',
+    colorId: 'matcha-butter',
+    prescriptionId: 'tired',
+    charmId: 'clover',
+    finishId: 'glossy',
+    scrollSkinId: 'lined-note',
+    vibe: 'boost',
+  },
+  {
+    id: 'lazy-pass',
+    title: 'Giấy phép lười hợp pháp 🛋️',
+    content:
+      'Viên thuốc xác nhận: hôm nay bạn được quyền nằm dài nghe nhạc Lofi mà không cần thấy áy náy một chút nào.',
+    colorId: 'sky-cloud',
+    prescriptionId: 'tired',
+    charmId: 'cat-paw',
+    finishId: 'glossy',
+    scrollSkinId: 'parchment',
+    vibe: 'care',
+  },
+  {
+    id: 'lucky-clover',
+    title: 'Viên nang may mắn bất ngờ 🍀',
+    content:
+      'Trong tuần này sẽ có ít nhất 1 tin vui nhỏ tìm tới bạn. Cứ giữ tâm trạng thoải mái đón nhận nhé!',
+    colorId: 'matcha-butter',
+    prescriptionId: 'gratitude',
+    charmId: 'clover',
+    finishId: 'gold-collar',
+    scrollSkinId: 'parchment',
+    vibe: 'boost',
+  },
+  {
+    id: 'head-pat',
+    title: 'Thuốc xoa đầu ngoan ngoãn 🐾',
+    content:
+      'Gửi 3 cái xoa đầu ấm áp từ Mochi. Dù ngoài kia có ồn ào thế nào thì về góc nhỏ này vẫn luôn bình yên.',
+    colorId: 'sakura-globe',
+    prescriptionId: 'sad',
+    charmId: 'cat-paw',
+    finishId: 'heart-stamp',
+    scrollSkinId: 'sakura-pink',
+    vibe: 'sweet',
+  },
+  {
+    id: 'secret-tax',
+    title: 'Thuế thương nhớ 😈',
+    content:
+      'Bắt quả tang mở hũ lén! Phạt 1 tấm ảnh selfie ngay lúc này gửi qua liền không được chỉnh sửa!',
+    colorId: 'berry-cream',
+    prescriptionId: 'miss',
+    charmId: 'sakura',
+    finishId: 'candy-stripe',
+    scrollSkinId: 'sakura-pink',
+    vibe: 'mischief',
+  },
+];
+
+export function pickMysteryPill(options?: {
+  preferredPrescription?: CapsulePrescriptionId;
+  chaoticMix?: boolean;
+}): MysteryPillTemplate {
+  const pool =
+    !options?.chaoticMix &&
+    options?.preferredPrescription &&
+    options.preferredPrescription !== 'time_locked'
+      ? MYSTERY_PILLS.filter((p) => p.prescriptionId === options.preferredPrescription)
+      : MYSTERY_PILLS;
+  const effective = pool.length > 0 ? pool : MYSTERY_PILLS;
+  return effective[Math.floor(Math.random() * effective.length)];
+}

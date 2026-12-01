@@ -50,8 +50,23 @@ export type CatDecorId =
   | 'cactus'
   | 'steaming-mug'
   | 'cozy-beanie'
-  | 'books';
+  | 'books'
+  | `outfit1:${string}`
+  | `outfit2:${string}`
+  | `shared_since:${string}`
+  | `sync_scope:${string}`;
 export type RecurrenceType = 'none' | 'daily' | 'weekly';
+export type ItemVisibility = 'shared' | 'solo';
+export type SyncScopeMode = 'all_history' | 'from_join_onward';
+
+export interface CatOutfit {
+  head: string;
+  face: string;
+  body: string;
+  neck: string;
+  prop: string;
+  furHex?: string;
+}
 
 export interface PhotoComment {
   id: string;
@@ -65,8 +80,10 @@ export interface VoiceMemo {
   entryDate: string;
   title: string;
   dataUrl: string;
+  storagePath?: string;
   durationSec: number;
   authorRole?: MemberRole;
+  visibility?: ItemVisibility;
   createdAt: string;
 }
 
@@ -108,9 +125,11 @@ export interface BoardInvitation {
 
 export interface BoardSharingState {
   boardId?: string;
-  members: BoardMember[]; // 1 member = solo board; 2 members = shared duo board
+  members: BoardMember[]; // 1 member = solo board; 2 members = shared co-owner board
   pendingInvite?: BoardInvitation | null;
-  activeRole: MemberRole; // Current viewer's role (also switchable locally in solo/demo preview)
+  activeRole: MemberRole; // Current viewer's member slot ('owner' = member 1, 'partner' = member 2; equal co-owner rights)
+  syncScope?: SyncScopeMode;
+  sharedSince?: string;
 }
 
 export interface UserProfile {
@@ -156,6 +175,7 @@ export interface DayPhoto {
   rotationDeg: number;
   isCover: boolean;
   authorRole?: MemberRole;
+  visibility?: ItemVisibility;
   reactions?: string[];
   comments?: PhotoComment[];
   createdAt: string;
@@ -182,11 +202,13 @@ export interface ReminderItem {
   title: string;
   dueTime?: string;
   completed: boolean;
+  cancelled?: boolean;
   completedAt?: string;
   authorRole?: MemberRole;
   completedByRole?: MemberRole;
   recurrence?: RecurrenceType;
   category: ReminderCategory;
+  visibility?: ItemVisibility;
   createdAt: string;
 }
 
@@ -199,6 +221,7 @@ export interface FinanceEntry {
   moodTag: FinanceMoodTag;
   note: string;
   authorRole?: MemberRole;
+  visibility?: ItemVisibility;
   createdAt: string;
 }
 

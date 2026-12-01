@@ -64,10 +64,10 @@ export function MiniCapsuleJarCard({
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 px-4 py-3 shadow-sm transition ${
+      className={`stationery-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition ${
         isNight
-          ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
-          : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
+          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
       }`}
     >
       <button
@@ -177,8 +177,8 @@ export function MiniCapsuleJarCard({
 
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-extrabold">Lọ Viên Nang</span>
-            <span className="rounded-full bg-[#b57a29] px-2 py-0.5 text-[10px] font-extrabold text-white">
+            <span className="text-sm font-bold">Lọ Viên Nang</span>
+            <span className="rounded-full bg-[#B86B4B]/15 px-2 py-0.5 text-[10px] font-semibold text-[#B86B4B]">
               {capsules.length} viên
             </span>
             {/* 5-day mini dose rhythm dots */}
@@ -211,26 +211,27 @@ export function MiniCapsuleJarCard({
             type="button"
             onClick={onOpenBonfire}
             title="Góc giải tỏa"
-            className={`inline-flex items-center gap-1 rounded-2xl border px-2.5 py-2 text-xs font-extrabold transition ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
               isNight
-                ? 'border-[#7a4b38] bg-[#38231b] text-[#f7c8b5] hover:bg-[#472d23]'
-                : 'border-[#e0bca8] bg-[#fff2ea] text-[#9e3f28] hover:bg-[#fae4d7]'
+                ? 'border-[#383028] bg-[#25201B] text-[#E6D5C6] hover:bg-[#312A24]'
+                : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#6E492B] hover:bg-[#EBE2D5]'
             }`}
           >
-            <Flame className="h-3.5 w-3.5" /> Giải tỏa
+            <Flame className="h-3.5 w-3.5 text-[#B86B4B]" strokeWidth={1.75} />{' '}
+            Giải tỏa
           </button>
         )}
         <button
           type="button"
           onClick={() => onOpenJar('compose')}
-          className="inline-flex items-center gap-1 rounded-2xl bg-[#3d7c57] px-3 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#316647]"
+          className="inline-flex items-center gap-1 rounded-xl bg-[#487A58] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#3B6649]"
         >
-          <Plus className="h-3.5 w-3.5" /> Tạo viên
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} /> Tạo viên
         </button>
         <button
           type="button"
           onClick={() => onOpenJar('jar')}
-          className="inline-flex items-center rounded-2xl bg-[#b57a29] px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#99651f]"
+          className="inline-flex items-center rounded-xl bg-[#B86B4B] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#A35C3E]"
         >
           Mở lọ
         </button>

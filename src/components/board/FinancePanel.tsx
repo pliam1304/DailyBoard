@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Lock,
   Pencil,
   PiggyBank,
   Plus,
@@ -13,14 +14,16 @@ import {
   X,
 } from 'lucide-react';
 import { formatVnd, formatVndInput, parseVndInput } from '@/lib/date';
-import { createUuid } from '@/lib/sharing';
+import { createUuid, isSharedDuo } from '@/lib/sharing';
 import { AuthorBadge } from '@/components/decor/ScrapbookDecor';
+import { VisibilityToggle } from '@/components/ui/Primitives';
 import type {
   BoardSharingState,
   FinanceCategory,
   FinanceEntry,
   FinanceMoodTag,
   FinanceType,
+  ItemVisibility,
   SavingGoal,
   ThemeMode,
 } from '@/types/catyboard';
@@ -74,6 +77,7 @@ export function FinancePanel({
   const [amountRaw, setAmountRaw] = useState('');
   const [category, setCategory] = useState<FinanceCategory>('coffee');
   const [moodTag, setMoodTag] = useState<FinanceMoodTag>('treat');
+  const [visibility, setVisibility] = useState<ItemVisibility>('shared');
   const [note, setNote] = useState('');
   const [editingGoal, setEditingGoal] = useState(false);
   const [goalTitleDraft, setGoalTitleDraft] = useState(savingGoal.title);
@@ -87,9 +91,12 @@ export function FinancePanel({
   const [editAmountRaw, setEditAmountRaw] = useState('');
   const [editCategory, setEditCategory] = useState<FinanceCategory>('coffee');
   const [editMoodTag, setEditMoodTag] = useState<FinanceMoodTag>('essential');
+  const [editVisibility, setEditVisibility] =
+    useState<ItemVisibility>('shared');
   const [editNote, setEditNote] = useState('');
 
   const isNight = theme === 'cozy-night';
+  const isDuo = isSharedDuo(sharing);
   const monthPrefix = entryDate.slice(0, 7);
 
   const totalSavedAllTime = allFinance
@@ -132,6 +139,7 @@ export function FinancePanel({
       amount: cleaned,
       category: type === 'saving' ? 'saving' : type === 'income' ? 'salary' : category,
       moodTag,
+      visibility: isDuo ? visibility : 'shared',
       note: note.trim() || CATEGORIES.find((c) => c.id === category)?.label || 'Ghi chép',
       authorRole: sharing.activeRole,
       createdAt: new Date().toISOString(),
@@ -146,6 +154,7 @@ export function FinancePanel({
     setEditAmountRaw(formatVndInput(String(item.amount)));
     setEditCategory(item.category);
     setEditMoodTag(item.moodTag);
+    setEditVisibility(item.visibility || 'shared');
     setEditNote(item.note);
   };
 
@@ -164,6 +173,7 @@ export function FinancePanel({
       amount: cleaned,
       category: effectiveCategory,
       moodTag: editMoodTag,
+      visibility: isDuo ? editVisibility : item.visibility,
       note:
         editNote.trim() ||
         CATEGORIES.find((c) => c.id === effectiveCategory)?.label ||
@@ -324,39 +334,48 @@ export function FinancePanel({
       {/* Quick Add Finance Entry */}
       <form
         onSubmit={handleSubmit}
-        className={`rounded-3xl border-2 p-4 shadow-sm ${
+        className={`stationery-card rounded-2xl border p-4 ${
           isNight
-            ? 'border-[#6f523b] bg-[#2e221a]/92 text-[#f6ead7]'
-            : 'border-[#c89d6d] bg-[#faf3e3]/95 text-[#423022]'
+            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
         }`}
       >
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: 'expense', label: 'Chi tiêu' },
-              { id: 'saving', label: 'Tiết kiệm' },
-              { id: 'income', label: 'Thu nhập' },
-            ] as { id: FinanceType; label: string }[]
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setType(t.id)}
-              className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${
-                type === t.id
-                  ? t.id === 'expense'
-                    ? 'bg-[#b54852] text-white'
-                    : t.id === 'saving'
-                      ? 'bg-[#3d7c57] text-white'
-                      : 'bg-[#3a75a8] text-white'
-                  : isNight
-                    ? 'bg-[#3b2d22] text-[#eadbc6]'
-                    : 'bg-[#f0e4cf] text-[#4c3625]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'expense', label: 'Chi tiêu' },
+                { id: 'saving', label: 'Tiết kiệm' },
+                { id: 'income', label: 'Thu nhập' },
+              ] as { id: FinanceType; label: string }[]
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setType(t.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  type === t.id
+                    ? t.id === 'expense'
+                      ? 'bg-[#B8524B] text-white'
+                      : t.id === 'saving'
+                        ? 'bg-[#487A58] text-white'
+                        : 'bg-[#4A6FA5] text-white'
+                    : isNight
+                      ? 'bg-[#26211D] text-[#CFC4B8]'
+                      : 'bg-[#F3ECE1] text-[#5C5045]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <VisibilityToggle
+            value={visibility}
+            onChange={setVisibility}
+            isDuo={isDuo}
+            theme={theme}
+            compact
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -529,6 +548,13 @@ export function FinancePanel({
                       </div>
 
                       <div className="flex items-center gap-1">
+                        <VisibilityToggle
+                          value={editVisibility}
+                          onChange={setEditVisibility}
+                          isDuo={isDuo}
+                          theme={theme}
+                          compact
+                        />
                         <button
                           type="button"
                           onClick={() => setEditingEntryId(null)}
@@ -539,7 +565,7 @@ export function FinancePanel({
                         <button
                           type="button"
                           onClick={() => commitEditEntry(item)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#3d7c57] px-2.5 py-1 text-[11px] font-extrabold text-white"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#487A58] px-2.5 py-1 text-[11px] font-semibold text-white"
                         >
                           <Check className="h-3 w-3" /> Lưu
                         </button>
@@ -634,6 +660,11 @@ export function FinancePanel({
                           {item.note}
                         </span>
                         <AuthorBadge sharing={sharing} role={item.authorRole} />
+                        {item.visibility === 'solo' && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#B86B4B]/15 px-2 py-0.5 text-[10px] font-semibold text-[#B86B4B]">
+                            <Lock className="h-2.5 w-2.5" /> Riêng tư
+                          </span>
+                        )}
                       </div>
                       <div className="text-[10px] opacity-70">
                         {cat?.label} • {mood?.label}

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import {
   Camera,
   ImagePlus,
+  Lock,
   MessageSquarePlus,
   Mic,
   Palette,
@@ -14,11 +15,22 @@ import {
   Square,
   Star,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { ambientEngine } from '@/lib/audio';
+import {
+  type BoostedRecorderSession,
+  readUploadedAudioFile,
+  startBoostedAudioRecording,
+} from '@/lib/audioRecorder';
 import { compressImageToDataUrl } from '@/lib/media';
-import { createUuid, getMemberHeart, getMemberNickname } from '@/lib/sharing';
+import {
+  createUuid,
+  getMemberHeart,
+  getMemberNickname,
+  isSharedDuo,
+} from '@/lib/sharing';
 import { sanitizeText, validateImageFile } from '@/lib/security';
 import {
   AuthorBadge,
@@ -29,10 +41,15 @@ import {
   WASHI_OPTIONS,
   WashiTape,
 } from '@/components/decor/ScrapbookDecor';
+import {
+  BoostableAudioPlayer,
+  VisibilityToggle,
+} from '@/components/ui/Primitives';
 import type {
   BoardSharingState,
   DayPhoto,
   FontStyle,
+  ItemVisibility,
   PolaroidFrameColor,
   ThemeMode,
   WashiStyle,
@@ -63,6 +80,7 @@ function PolaroidCaptionInput({
   const focusedRef = useRef(false);
   const latestDraftRef = useRef(value);
   const committedRef = useRef(value);
+  const lastLocalCommitAtRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onCommitRef = useRef(onCommit);
 
@@ -71,23 +89,16 @@ function PolaroidCaptionInput({
   }, [onCommit]);
 
   useEffect(() => {
-    if (!focusedRef.current) {
-      setDraft(value);
-      latestDraftRef.current = value;
-      committedRef.current = value;
+    if (focusedRef.current) return;
+    // Ignore stale echo props arriving right after a local commit
+    const withinGrace = Date.now() - lastLocalCommitAtRef.current < 2500;
+    if (withinGrace && value !== committedRef.current) {
+      return;
     }
+    setDraft(value);
+    latestDraftRef.current = value;
+    committedRef.current = value;
   }, [value]);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        if (latestDraftRef.current !== committedRef.current) {
-          onCommitRef.current(latestDraftRef.current);
-        }
-      }
-    };
-  }, []);
 
   const flushNow = (nextVal: string) => {
     if (timerRef.current) {
@@ -96,9 +107,38 @@ function PolaroidCaptionInput({
     }
     if (nextVal !== committedRef.current) {
       committedRef.current = nextVal;
+      lastLocalCommitAtRef.current = Date.now();
       onCommitRef.current(nextVal);
     }
   };
+
+  useEffect(() => {
+    const handleVisibilityOrHide = () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        flushNow(latestDraftRef.current);
+      }
+    };
+    const handlePageHide = () => {
+      flushNow(latestDraftRef.current);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+      window.removeEventListener('pagehide', handlePageHide);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (latestDraftRef.current !== committedRef.current) {
+        onCommitRef.current(latestDraftRef.current);
+      }
+    };
+  }, []);
 
   return (
     <input
@@ -116,9 +156,10 @@ function PolaroidCaptionInput({
           timerRef.current = null;
           if (nextVal !== committedRef.current) {
             committedRef.current = nextVal;
+            lastLocalCommitAtRef.current = Date.now();
             onCommitRef.current(nextVal);
           }
-        }, 420);
+        }, 400);
       }}
       onBlur={() => {
         focusedRef.current = false;
@@ -129,9 +170,102 @@ function PolaroidCaptionInput({
           e.currentTarget.blur();
         }
       }}
-      className={`mt-2.5 w-full bg-transparent text-center text-sm font-bold outline-none focus:underline ${
-        frameColor === 'film-black' ? 'text-[#f4ebd9]' : 'text-[#382619]'
+      className={`mt-2.5 w-full bg-transparent text-center text-sm font-semibold outline-none focus:underline ${
+        frameColor === 'film-black' ? 'text-[#f4ebd9]' : 'text-[#2C2520]'
       } ${fontStyle === 'handwriting' ? 'font-handwriting-soft text-base' : ''}`}
+    />
+  );
+}
+
+function PolaroidBackNoteInput({
+  value,
+  onCommit,
+}: {
+  value: string;
+  onCommit: (nextNote: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const focusedRef = useRef(false);
+  const latestDraftRef = useRef(value);
+  const committedRef = useRef(value);
+  const lastLocalCommitAtRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCommitRef = useRef(onCommit);
+
+  useEffect(() => {
+    onCommitRef.current = onCommit;
+  }, [onCommit]);
+
+  useEffect(() => {
+    if (focusedRef.current) return;
+    const withinGrace = Date.now() - lastLocalCommitAtRef.current < 2500;
+    if (withinGrace && value !== committedRef.current) return;
+    setDraft(value);
+    latestDraftRef.current = value;
+    committedRef.current = value;
+  }, [value]);
+
+  const flushNow = (nextVal: string) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (nextVal !== committedRef.current) {
+      committedRef.current = nextVal;
+      lastLocalCommitAtRef.current = Date.now();
+      onCommitRef.current(nextVal);
+    }
+  };
+
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        flushNow(latestDraftRef.current);
+      }
+    };
+    const onHide = () => flushNow(latestDraftRef.current);
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onHide);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (latestDraftRef.current !== committedRef.current) {
+        onCommitRef.current(latestDraftRef.current);
+      }
+    };
+  }, []);
+
+  return (
+    <textarea
+      rows={4}
+      value={draft}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onChange={(e) => {
+        const nextVal = e.target.value;
+        setDraft(nextVal);
+        latestDraftRef.current = nextVal;
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          if (nextVal !== committedRef.current) {
+            committedRef.current = nextVal;
+            lastLocalCommitAtRef.current = Date.now();
+            onCommitRef.current(nextVal);
+          }
+        }, 420);
+      }}
+      onBlur={() => {
+        focusedRef.current = false;
+        flushNow(latestDraftRef.current);
+      }}
+      placeholder="Ghi chú bí mật mặt sau tấm ảnh..."
+      className="font-handwriting-soft mt-2.5 w-full resize-none rounded-xl border border-[#E4D7C3] bg-[#FFFCF7] p-2.5 text-sm leading-relaxed text-[#2C2520] outline-none placeholder:text-[#9C8873]"
     />
   );
 }
@@ -160,21 +294,41 @@ export function PolaroidGallery({
   const nativeCameraInputRef = useRef<HTMLInputElement>(null);
   const albumInputRef = useRef<HTMLInputElement>(null);
   const [captionDraft, setCaptionDraft] = useState('');
-  const [selectedWashi, setSelectedWashi] = useState<WashiStyle>('mint-gingham');
+  const [uploadVisibility, setUploadVisibility] =
+    useState<ItemVisibility>('shared');
+  const [selectedWashi, setSelectedWashi] =
+    useState<WashiStyle>('mint-gingham');
   const [selectedFrame, setSelectedFrame] =
     useState<PolaroidFrameColor>('classic-white');
   const [uploading, setUploading] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState<DayPhoto | null>(null);
-  const [openCommentPhotoId, setOpenCommentPhotoId] = useState<string | null>(null);
+  const [openCommentPhotoId, setOpenCommentPhotoId] = useState<string | null>(
+    null
+  );
   const [commentDraft, setCommentDraft] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
   const [recordingPhotoId, setRecordingPhotoId] = useState<string | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const recTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [recElapsed, setRecElapsed] = useState(0);
+  const [audioUploadingPhotoId, setAudioUploadingPhotoId] = useState<
+    string | null
+  >(null);
+  const [backAudioError, setBackAudioError] = useState<Record<string, string>>(
+    {}
+  );
+
+  const recSessionRef = useRef<BoostedRecorderSession | null>(null);
 
   const isNight = theme === 'cozy-night';
+  const isDuo = isSharedDuo(sharing);
+
+  useEffect(() => {
+    return () => {
+      recSessionRef.current?.cancel();
+      recSessionRef.current = null;
+    };
+  }, []);
 
   const toggleReaction = (photo: DayPhoto, emoji: string) => {
     const current = photo.reactions ?? [];
@@ -237,54 +391,53 @@ export function PolaroidGallery({
   };
 
   const startBackVoiceRecord = async (photo: DayPhoto) => {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === 'undefined'
-    ) {
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/mp4')
-          ? 'audio/mp4'
-          : '';
-      const rec = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-      rec.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
+    setBackAudioError((prev) => ({ ...prev, [photo.id]: '' }));
+    setRecElapsed(0);
+    const session = await startBoostedAudioRecording({
+      maxDurationSec: 25,
+      onTick: (sec) => setRecElapsed(sec),
+      onComplete: ({ dataUrl }) => {
         setRecordingPhotoId(null);
-        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            upsertBacksideField(photo, '__polaroid_back_voice__', reader.result);
-          }
-        };
-        reader.readAsDataURL(blob);
-      };
-      recorderRef.current = rec;
+        setRecElapsed(0);
+        recSessionRef.current = null;
+        upsertBacksideField(photo, '__polaroid_back_voice__', dataUrl);
+      },
+      onError: (msg) => {
+        setRecordingPhotoId(null);
+        setBackAudioError((prev) => ({ ...prev, [photo.id]: msg }));
+      },
+    });
+    if (session) {
+      recSessionRef.current = session;
       setRecordingPhotoId(photo.id);
-      rec.start();
-      recTimerRef.current = setTimeout(() => {
-        if (rec.state === 'recording') rec.stop();
-      }, 10000);
-    } catch {
-      setRecordingPhotoId(null);
     }
   };
 
   const stopBackVoiceRecord = () => {
-    if (recTimerRef.current) clearTimeout(recTimerRef.current);
-    if (recorderRef.current && recorderRef.current.state === 'recording') {
-      recorderRef.current.stop();
+    recSessionRef.current?.stop();
+    recSessionRef.current = null;
+    setRecordingPhotoId(null);
+  };
+
+  const handleBackAudioFileUpload = async (
+    photo: DayPhoto,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setBackAudioError((prev) => ({ ...prev, [photo.id]: '' }));
+    setAudioUploadingPhotoId(photo.id);
+    try {
+      const result = await readUploadedAudioFile(file);
+      if (!result.ok) {
+        setBackAudioError((prev) => ({ ...prev, [photo.id]: result.reason }));
+        return;
+      }
+      upsertBacksideField(photo, '__polaroid_back_voice__', result.dataUrl);
+    } finally {
+      setAudioUploadingPhotoId(null);
     }
   };
 
@@ -294,7 +447,7 @@ export function PolaroidGallery({
     washi: WashiStyle,
     frameColor: PolaroidFrameColor = selectedFrame
   ) => {
-    const randomTilt = Number(((Math.random() - 0.5) * 6).toFixed(1));
+    const randomTilt = Number(((Math.random() - 0.5) * 4.5).toFixed(1));
     const newPhoto: DayPhoto = {
       id: createUuid(),
       entryDate,
@@ -305,6 +458,7 @@ export function PolaroidGallery({
       washiStyle: washi,
       rotationDeg: randomTilt,
       isCover: photos.length === 0,
+      visibility: isDuo ? uploadVisibility : 'shared',
       authorRole: sharing.activeRole,
       createdAt: new Date().toISOString(),
     };
@@ -377,17 +531,25 @@ export function PolaroidGallery({
     <div className="space-y-4">
       {/* Capture & Upload Bar */}
       <div
-        className={`rounded-3xl border-2 p-4 shadow-sm ${
+        className={`stationery-card rounded-2xl border p-4 ${
           isNight
-            ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
-            : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
+            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-extrabold">Ảnh trong ngày</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold">Ảnh Polaroid trong ngày</h3>
+            <VisibilityToggle
+              value={uploadVisibility}
+              onChange={setUploadVisibility}
+              isDuo={isDuo}
+              theme={theme}
+              compact
+            />
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Hidden fallback native capture input */}
             <input
               ref={nativeCameraInputRef}
               type="file"
@@ -401,18 +563,18 @@ export function PolaroidGallery({
               type="button"
               disabled={uploading}
               onClick={() => setCameraModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#3a75a8] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#2f6390] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#B86B4B] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#A35C3E] disabled:opacity-60"
             >
-              <Camera className="h-4 w-4" />
+              <Camera className="h-4 w-4" strokeWidth={1.75} />
               Chụp ảnh
             </button>
 
             <label
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#3d7c57] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#316647] ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#487A58] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#3B6649] ${
                 uploading ? 'pointer-events-none opacity-60' : ''
               }`}
             >
-              <ImagePlus className="h-4 w-4" />
+              <ImagePlus className="h-4 w-4" strokeWidth={1.75} />
               <span>{uploading ? 'Đang tải...' : 'Tải ảnh lên'}</span>
               <input
                 ref={albumInputRef}
@@ -427,17 +589,17 @@ export function PolaroidGallery({
           </div>
         </div>
 
-        {/* Caption & Washi tape selector before snapping */}
+        {/* Caption & Frame/Washi tape selector before snapping */}
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
           <input
             type="text"
             value={captionDraft}
             onChange={(e) => setCaptionDraft(e.target.value)}
             placeholder="Viết chú thích cho ảnh..."
-            className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+            className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none transition ${
               isNight
-                ? 'border-[#5e4635] bg-[#3a2c22] text-[#f4e8d6] placeholder:text-[#baa58f]'
-                : 'border-[#d9c2a2] bg-white text-[#382619] placeholder:text-[#8f755e]'
+                ? 'border-[#383028] bg-[#25201B] text-[#F2ECE4] placeholder:text-[#8E8377] focus:border-[#B86B4B]'
+                : 'border-[#E2D7C7] bg-white text-[#2C2520] placeholder:text-[#9A8E82] focus:border-[#B86B4B]'
             }`}
           />
           <div className="flex flex-wrap items-center gap-1.5">
@@ -448,23 +610,23 @@ export function PolaroidGallery({
                 onClick={() => setSelectedFrame(fr.id)}
                 title={`Khung: ${fr.label}`}
                 style={{ backgroundColor: fr.swatchHex }}
-                className={`h-6 w-6 rounded-full border transition ${
+                className={`h-5 w-5 rounded-full border transition ${
                   selectedFrame === fr.id
-                    ? 'scale-110 border-[#382619] ring-2 ring-[#b57a29]'
-                    : 'border-[#bfa586] opacity-85 hover:opacity-100'
+                    ? 'scale-110 border-[#2C2520] ring-2 ring-[#B86B4B]'
+                    : 'border-[#C8B9A6] opacity-85 hover:opacity-100'
                 }`}
               />
             ))}
-            <span className="mx-0.5 opacity-30">|</span>
+            <span className="mx-0.5 opacity-25">|</span>
             {WASHI_OPTIONS.map((w) => (
               <button
                 key={w.id}
                 type="button"
                 onClick={() => setSelectedWashi(w.id)}
                 title={w.label}
-                className={`h-6 w-10 rounded-md border transition ${w.className} ${
+                className={`h-5 w-9 rounded-md border transition ${w.className} ${
                   selectedWashi === w.id
-                    ? 'scale-105 border-[#382619] ring-2 ring-[#8b633c]'
+                    ? 'scale-105 border-[#2C2520] ring-2 ring-[#B86B4B]'
                     : 'border-white/75 opacity-80 hover:opacity-100'
                 }`}
               />
@@ -473,21 +635,26 @@ export function PolaroidGallery({
         </div>
 
         {uploadError && (
-          <p className="mt-2 text-xs font-bold text-[#c54650]">{uploadError}</p>
+          <p className="mt-2 text-xs font-medium text-[#C54C46]">
+            {uploadError}
+          </p>
         )}
       </div>
 
       {/* Polaroid Pinboard Area */}
       {photos.length === 0 ? (
         <div
-          className={`flex flex-col items-center justify-center rounded-3xl border-2 border-dashed p-8 text-center ${
+          className={`flex flex-col items-center justify-center rounded-2xl border border-dashed p-8 text-center ${
             isNight
-              ? 'border-[#6f523b] bg-[#291e17]/80 text-[#dfd0bc]'
-              : 'border-[#b99064] bg-[#fbf5e9]/85 text-[#5c4430]'
+              ? 'border-[#383028] bg-[#1D1916]/60 text-[#B8AEA2]'
+              : 'border-[#DDD2C2] bg-[#FCF9F4]/85 text-[#6E6359]'
           }`}
         >
-          <PressedFlower className="mb-2 opacity-85" />
-          <p className="text-sm font-bold">Chưa có ảnh nào trong ngày</p>
+          <PressedFlower className="mb-2 opacity-80" />
+          <p className="text-sm font-semibold">Chưa có ảnh nào trong ngày</p>
+          <p className="mt-0.5 text-xs opacity-70">
+            Chụp hoặc tải một tấm ảnh lên để ghim vào trang sổ hôm nay
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 pt-2 sm:grid-cols-2">
@@ -496,6 +663,7 @@ export function PolaroidGallery({
               getBacksideMeta(photo);
             const isFlipped = Boolean(flippedIds[photo.id]);
             const hasBackSecret = Boolean(backNote || backVoice);
+            const audioErr = backAudioError[photo.id];
 
             return (
               <div
@@ -518,15 +686,15 @@ export function PolaroidGallery({
                         ? 'sky'
                         : 'sage'
                   }
-                  size={22}
+                  size={20}
                   className="-right-2 top-3 absolute z-10"
                 />
 
                 {isFlipped ? (
                   /* --- VINTAGE 3D FLIPPED POLAROID BACKSIDE --- */
-                  <div className="polaroid-card paper-cream-torn flex w-full max-w-[320px] flex-col justify-between rounded-sm border border-[#e0cdb0] p-3.5 text-[#382619] shadow-lg">
+                  <div className="polaroid-card paper-cream-torn flex w-full max-w-[320px] flex-col justify-between rounded-md border border-[#E2D6C3] p-3.5 text-[#2C2520] shadow-md">
                     <div>
-                      <div className="flex items-center justify-between border-b border-dashed border-[#cbb28d] pb-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#7c6045]">
+                      <div className="flex items-center justify-between border-b border-dashed border-[#D3C3AB] pb-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#7A6855]">
                         <span>INSTAX FILM • {photo.entryDate}</span>
                         <button
                           type="button"
@@ -537,31 +705,28 @@ export function PolaroidGallery({
                               [photo.id]: false,
                             }));
                           }}
-                          className="inline-flex items-center gap-1 rounded-full bg-[#3a75a8] px-2.5 py-0.5 font-sans text-[10px] font-extrabold text-white"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#B86B4B] px-2.5 py-0.5 font-sans text-[10px] font-semibold text-white"
                         >
                           <RotateCw className="h-3 w-3" /> Mặt trước
                         </button>
                       </div>
 
-                      <textarea
-                        rows={4}
-                        defaultValue={backNote}
-                        onBlur={(e) =>
+                      <PolaroidBackNoteInput
+                        value={backNote}
+                        onCommit={(nextVal) =>
                           upsertBacksideField(
                             photo,
                             '__polaroid_back_note__',
-                            e.target.value
+                            nextVal
                           )
                         }
-                        placeholder="Ghi chú mặt sau ảnh..."
-                        className="font-handwriting-soft mt-2.5 w-full resize-none rounded-xl border border-[#e4d3b8] bg-[#fffcf6] p-2.5 text-sm leading-relaxed text-[#382619] outline-none placeholder:text-[#9c8369]"
                       />
                     </div>
 
-                    {/* 10-Second Talking Polaroid Audio Strip */}
-                    <div className="mt-3 rounded-xl border border-[#e3d1b4] bg-[#f7efe0] p-2.5 text-xs">
-                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-extrabold text-[#5c4430]">
-                        <span>Ghi âm mặt sau (10s)</span>
+                    {/* Talking Polaroid Audio Strip (Mic + File Upload!) */}
+                    <div className="mt-3 rounded-xl border border-[#E4D7C3] bg-[#F7F1E7] p-2.5 text-xs">
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-[#4F4337]">
+                        <span>Âm thanh đính kèm mặt sau</span>
                         {backVoice && (
                           <button
                             type="button"
@@ -572,49 +737,85 @@ export function PolaroidGallery({
                                 ''
                               )
                             }
-                            className="text-[10px] font-bold text-[#b5424d] hover:underline"
+                            className="text-[10px] font-semibold text-[#B8524B] hover:underline"
                           >
-                            Xóa thu âm
+                            Xóa âm thanh
                           </button>
                         )}
                       </div>
 
                       {backVoice ? (
-                        <audio
-                          controls
+                        <BoostableAudioPlayer
                           src={backVoice}
-                          className="h-8 w-full"
+                          theme="sunlit"
+                          compact
                         />
                       ) : recordingPhotoId === photo.id ? (
                         <button
                           type="button"
                           onClick={stopBackVoiceRecord}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#c54650] py-1.5 text-xs font-extrabold text-white animate-pulse"
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#B8524B] py-1.5 text-xs font-semibold text-white animate-pulse"
                         >
-                          <Square className="h-3 w-3 fill-current" /> Đang thu...
+                          <Square className="h-3 w-3 fill-current" /> Dừng thu (
+                          {recElapsed}s/25s)
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => void startBackVoiceRecord(photo)}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#3d7c57] py-1.5 text-xs font-extrabold text-white hover:bg-[#316647]"
-                        >
-                          <Mic className="h-3.5 w-3.5" /> Thu 10 giây
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={audioUploadingPhotoId === photo.id}
+                            onClick={() => void startBackVoiceRecord(photo)}
+                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#487A58] py-1.5 text-xs font-semibold text-white transition hover:bg-[#3B6649] disabled:opacity-50"
+                          >
+                            <Mic className="h-3.5 w-3.5" strokeWidth={1.75} />{' '}
+                            Thu âm
+                          </button>
+                          <label
+                            className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#D8CBB8] bg-white py-1.5 text-xs font-semibold text-[#4A3E34] transition hover:bg-[#F3ECE1] ${
+                              audioUploadingPhotoId === photo.id
+                                ? 'pointer-events-none opacity-50'
+                                : ''
+                            }`}
+                          >
+                            <Upload
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.75}
+                            />
+                            <span>
+                              {audioUploadingPhotoId === photo.id
+                                ? 'Đang tải...'
+                                : 'Tải tệp'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm"
+                              onChange={(e) =>
+                                void handleBackAudioFileUpload(photo, e)
+                              }
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      )}
+
+                      {audioErr && (
+                        <p className="mt-1.5 text-[10px] font-medium text-[#B8524B]">
+                          {audioErr}
+                        </p>
                       )}
                     </div>
                   </div>
                 ) : (
                   /* --- POLAROID FRONT SIDE --- */
                   <div
-                    className={`polaroid-card w-full max-w-[320px] rounded-sm p-3 pb-4 transition-transform duration-200 group-hover:scale-[1.02] ${getPolaroidFrameClass(
+                    className={`polaroid-card w-full max-w-[320px] rounded-md p-3 pb-4 transition-transform duration-200 group-hover:scale-[1.01] ${getPolaroidFrameClass(
                       photo.frameColor
                     )}`}
                   >
                     <button
                       type="button"
                       onClick={() => setPreviewPhoto(photo)}
-                      className="relative block w-full overflow-hidden rounded-[2px] bg-[#efe6d6]"
+                      className="relative block w-full overflow-hidden rounded-[3px] bg-[#EFE8DC]"
                     >
                       <img
                         src={photo.dataUrl}
@@ -623,11 +824,16 @@ export function PolaroidGallery({
                         decoding="async"
                         className="aspect-[4/3] w-full object-cover"
                       />
-                      <div className="absolute bottom-2 left-2">
+                      <div className="absolute bottom-2 left-2 flex items-center gap-1">
                         <AuthorBadge sharing={sharing} role={photo.authorRole} />
+                        {photo.visibility === 'solo' && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-2xs">
+                            <Lock className="h-2.5 w-2.5" /> Riêng tư
+                          </span>
+                        )}
                       </div>
                       {photo.syncState === 'pending' && (
-                        <span className="absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-2xs">
+                        <span className="absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-2xs">
                           Đang lưu...
                         </span>
                       )}
@@ -643,7 +849,7 @@ export function PolaroidGallery({
                     />
 
                     {/* Emoji Reaction Bar + Flip Backside + Sticky Comment Trigger */}
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[#efe4d1] pt-2">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-black/8 pt-2">
                       <div className="flex items-center gap-0.5">
                         {QUICK_REACTIONS.map((emoji) => {
                           const active = (photo.reactions ?? []).includes(emoji);
@@ -654,8 +860,8 @@ export function PolaroidGallery({
                               onClick={() => toggleReaction(photo, emoji)}
                               className={`rounded-full px-1.5 py-0.5 text-xs transition ${
                                 active
-                                  ? 'scale-110 bg-[#f6e3bf] ring-1 ring-[#c5892f]'
-                                  : 'opacity-55 hover:bg-[#f3ead9] hover:opacity-100'
+                                  ? 'scale-110 bg-[#F5E4CA] ring-1 ring-[#B86B4B]'
+                                  : 'opacity-60 hover:bg-black/5 hover:opacity-100'
                               }`}
                             >
                               {emoji}
@@ -674,11 +880,11 @@ export function PolaroidGallery({
                               [photo.id]: true,
                             }));
                           }}
-                          title="Lật mặt sau ảnh Polaroid"
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold transition ${
+                          title="Lật mặt sau ảnh Polaroid (ghi chú & âm thanh)"
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
                             hasBackSecret
-                              ? 'bg-[#3a75a8] text-white'
-                              : 'bg-[#efe5d3] text-[#3f2c1e] hover:bg-[#e5d6be]'
+                              ? 'bg-[#B86B4B] text-white'
+                              : 'bg-[#F2ECE1] text-[#3F342A] hover:bg-[#E7DECFE]'
                           }`}
                         >
                           <RotateCw className="h-3 w-3" />
@@ -692,7 +898,7 @@ export function PolaroidGallery({
                               curr === photo.id ? null : photo.id
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded-full bg-[#efe5d3] px-2 py-0.5 text-[10px] font-bold text-[#3f2c1e] hover:bg-[#e5d6be]"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[10px] font-semibold text-[#3F342A] hover:bg-[#E8DFD2]"
                         >
                           <MessageSquarePlus className="h-3 w-3" />
                           {visibleComments.length > 0
@@ -705,11 +911,15 @@ export function PolaroidGallery({
                     {/* Inline Sticky Comments */}
                     {(visibleComments.length > 0 ||
                       openCommentPhotoId === photo.id) && (
-                      <div className="mt-2 space-y-1.5 rounded-xl bg-[#f5ecdc] p-2 text-[11px] text-[#382619]">
+                      <div className="mt-2 space-y-1.5 rounded-xl bg-[#F6F0E6] p-2 text-[11px] text-[#2C2520]">
                         {visibleComments.map((c) => (
                           <div key={c.id} className="leading-snug">
-                            <span className="font-extrabold text-[#3a75a8]">
-                              {getMemberNickname(sharing, c.authorRole || 'owner')}:{' '}
+                            <span className="font-bold text-[#B86B4B]">
+                              {getMemberNickname(
+                                sharing,
+                                c.authorRole || 'owner'
+                              )}
+                              :{' '}
                             </span>
                             <span>{c.text}</span>
                           </div>
@@ -726,13 +936,13 @@ export function PolaroidGallery({
                               type="text"
                               value={commentDraft}
                               onChange={(e) => setCommentDraft(e.target.value)}
-                              placeholder="Dán 1 lời nhắn nhỏ dưới ảnh..."
-                              className="flex-1 rounded-lg border border-[#d6c09d] bg-white px-2 py-1 text-[11px] text-[#382619] outline-none"
+                              placeholder="Viết lời nhắn dưới tấm ảnh..."
+                              className="flex-1 rounded-lg border border-[#DED2C0] bg-white px-2 py-1 text-[11px] text-[#2C2520] outline-none"
                             />
                             <button
                               type="submit"
                               aria-label="Gửi lời nhắn"
-                              className="rounded-lg bg-[#3a75a8] px-2 py-1 text-white hover:bg-[#2f6390]"
+                              className="rounded-lg bg-[#B86B4B] px-2 py-1 text-white hover:bg-[#A35C3E]"
                             >
                               <Send className="h-3 w-3" />
                             </button>
@@ -741,7 +951,7 @@ export function PolaroidGallery({
                       </div>
                     )}
 
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5e4634]">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5E5246]">
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
@@ -754,24 +964,43 @@ export function PolaroidGallery({
                               ];
                             onUpdatePhoto(photo.id, { washiStyle: next });
                           }}
-                          className="rounded-full bg-[#efe5d3] px-2 py-0.5 font-semibold text-[#3f2c1e] hover:bg-[#e5d6be]"
+                          className="rounded-full bg-[#F2ECE1] px-2 py-0.5 font-medium text-[#3F342A] hover:bg-[#E8DFD2]"
                         >
                           Băng keo
                         </button>
                         <button
                           type="button"
                           onClick={() => {
-                            const order = POLAROID_FRAME_OPTIONS.map((f) => f.id);
+                            const order = POLAROID_FRAME_OPTIONS.map(
+                              (f) => f.id
+                            );
                             const curr = photo.frameColor || 'classic-white';
                             const next =
                               order[(order.indexOf(curr) + 1) % order.length];
                             onUpdatePhoto(photo.id, { frameColor: next });
                           }}
                           title="Đổi màu khung Polaroid"
-                          className="inline-flex items-center gap-1 rounded-full bg-[#efe5d3] px-2 py-0.5 font-semibold text-[#3f2c1e] hover:bg-[#e5d6be]"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#F2ECE1] px-2 py-0.5 font-medium text-[#3F342A] hover:bg-[#E8DFD2]"
                         >
                           <Palette className="h-3 w-3" /> Khung
                         </button>
+                        {isDuo && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdatePhoto(photo.id, {
+                                visibility:
+                                  photo.visibility === 'solo'
+                                    ? 'shared'
+                                    : 'solo',
+                              })
+                            }
+                            title="Chuyển đổi hiển thị Chung / Chỉ mình tôi"
+                            className="rounded-full bg-[#F2ECE1] px-2 py-0.5 font-medium text-[#3F342A] hover:bg-[#E8DFD2]"
+                          >
+                            {photo.visibility === 'solo' ? 'Riêng' : 'Chung'}
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5">
@@ -781,10 +1010,10 @@ export function PolaroidGallery({
                             onUpdatePhoto(photo.id, { isCover: !photo.isCover })
                           }
                           title="Đặt làm ảnh bìa trên Lịch"
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                             photo.isCover
-                              ? 'bg-[#c5892f] text-white'
-                              : 'bg-[#efe5d3] text-[#3f2c1e] hover:bg-[#e5d6be]'
+                              ? 'bg-[#B86B4B] text-white'
+                              : 'bg-[#F2ECE1] text-[#3F342A] hover:bg-[#E8DFD2]'
                           }`}
                         >
                           <Star className="h-3 w-3" />
@@ -794,7 +1023,7 @@ export function PolaroidGallery({
                           type="button"
                           onClick={() => onDeletePhoto(photo.id)}
                           aria-label="Xóa ảnh"
-                          className="rounded-full p-1 text-[#b5424d] hover:bg-[#fde4e7]"
+                          className="rounded-full p-1 text-[#B8524B] hover:bg-[#FBE8E6]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -840,7 +1069,7 @@ export function PolaroidGallery({
             <button
               type="button"
               onClick={() => setPreviewPhoto(null)}
-              className="absolute -right-3 -top-3 rounded-full bg-[#fbf5e9] p-1.5 text-[#382619] shadow-md"
+              className="absolute -right-3 -top-3 rounded-full bg-[#FCF9F4] p-1.5 text-[#2C2520] shadow-md"
             >
               <X className="h-4 w-4" />
             </button>
@@ -851,10 +1080,10 @@ export function PolaroidGallery({
             />
             <div className="mt-3 flex items-center justify-between gap-2">
               <p
-                className={`text-sm font-bold ${
+                className={`text-sm font-semibold ${
                   previewPhoto.frameColor === 'film-black'
                     ? 'text-[#f4ebd9]'
-                    : 'text-[#382619]'
+                    : 'text-[#2C2520]'
                 }`}
               >
                 {previewPhoto.caption}
@@ -862,7 +1091,7 @@ export function PolaroidGallery({
               <button
                 type="button"
                 onClick={() => void shareSinglePhoto(previewPhoto)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#3a75a8] px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-[#2f6390]"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#B86B4B] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[#A35C3E]"
               >
                 <Share2 className="h-3.5 w-3.5" /> Chia sẻ
               </button>

@@ -153,7 +153,7 @@ create table if not exists public.music_tracks (
   created_at timestamptz not null default now()
 );
 
--- 10. Shared Cassette Voice Memos (up to 30s audio notes, bounded data size)
+-- 10. Shared Cassette Voice Memos & Uploaded Audio Files (inline or storage:daily-audio/...)
 create table if not exists public.voice_memos (
   id uuid primary key default gen_random_uuid(),
   board_id uuid not null references public.boards (id) on delete cascade,
@@ -163,10 +163,27 @@ create table if not exists public.voice_memos (
   title text not null default 'Băng thu âm nhỏ' check (char_length(title) <= 140),
   audio_data_url text not null check (
     char_length(audio_data_url) <= 2200000
-    and audio_data_url ~* '^data:audio/(webm|mp4|mpeg|ogg|wav|x-m4a)'
+    and (
+      audio_data_url ~* '^data:audio/(webm|mp4|mpeg|mp3|ogg|wav|x-wav|aac|x-m4a)'
+      or audio_data_url ~* '^storage:daily-audio/'
+    )
   ),
-  duration_sec int not null default 0 check (duration_sec between 0 and 45),
+  duration_sec int not null default 0 check (duration_sec between 0 and 3600),
   created_at timestamptz not null default now()
+);
+
+-- Idempotent upgrade for existing voice_memos constraints on live deployments
+alter table public.voice_memos drop constraint if exists voice_memos_audio_data_url_check;
+alter table public.voice_memos add constraint voice_memos_audio_data_url_check check (
+  char_length(audio_data_url) <= 2200000
+  and (
+    audio_data_url ~* '^data:audio/(webm|mp4|mpeg|mp3|ogg|wav|x-wav|aac|x-m4a)'
+    or audio_data_url ~* '^storage:daily-audio/'
+  )
+);
+alter table public.voice_memos drop constraint if exists voice_memos_duration_sec_check;
+alter table public.voice_memos add constraint voice_memos_duration_sec_check check (
+  duration_sec between 0 and 3600
 );
 
 -- Block Field Tampering Triggers (prevent role escalation, owner_id hijack, or cross-board moves)
@@ -557,14 +574,14 @@ create policy "Owner removes partner or self leaves" on public.board_members
     user_id = auth.uid() or public.is_board_owner(board_id)
   );
 
--- Board invitations policies
+-- Board invitations policies (Equal Co-Owners: any board member may manage invitations)
 drop policy if exists "Members manage board invitations" on public.board_invitations;
 create policy "Members manage board invitations" on public.board_invitations
   for all using (
     public.is_board_member(board_id)
     or lower(invitee_email) = lower(coalesce(auth.jwt() ->> 'email', ''))
   )
-  with check (public.is_board_owner(board_id));
+  with check (public.is_board_member(board_id));
 
 -- Shared module policies
 drop policy if exists "Members manage shared day_entries" on public.day_entries;
@@ -669,6 +686,46 @@ create policy "Board members view shared photos" on storage.objects
 create policy "Board members delete shared photos" on storage.objects
   for delete using (
     bucket_id = 'daily-photos'
+    and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+    and public.is_board_member(((storage.foldername(name))[1])::uuid)
+  );
+
+-- Private Storage bucket for uploaded voice memos & audio tracks (10MB max)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'daily-audio',
+  'daily-audio',
+  false,
+  10485760,
+  array['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm', 'audio/aac']
+)
+on conflict (id) do update
+set
+  public = false,
+  file_size_limit = 10485760,
+  allowed_mime_types = array['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm', 'audio/aac'];
+
+drop policy if exists "Board members upload shared audio" on storage.objects;
+drop policy if exists "Board members view shared audio" on storage.objects;
+drop policy if exists "Board members delete shared audio" on storage.objects;
+
+create policy "Board members upload shared audio" on storage.objects
+  for insert with check (
+    bucket_id = 'daily-audio'
+    and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+    and public.is_board_member(((storage.foldername(name))[1])::uuid)
+  );
+
+create policy "Board members view shared audio" on storage.objects
+  for select using (
+    bucket_id = 'daily-audio'
+    and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+    and public.is_board_member(((storage.foldername(name))[1])::uuid)
+  );
+
+create policy "Board members delete shared audio" on storage.objects
+  for delete using (
+    bucket_id = 'daily-audio'
     and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
     and public.is_board_member(((storage.foldername(name))[1])::uuid)
   );

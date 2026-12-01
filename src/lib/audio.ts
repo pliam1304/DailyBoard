@@ -1,8 +1,11 @@
 import type { AmbientLevels } from '@/types/catyboard';
 
 /**
- * Pure Web Audio API lofi ambient soundscape generator (rain, cat purr, warm crackle).
- * Zero external audio CDN dependencies, works completely offline on iPhone, Mac & PC.
+ * Multi-layer Acoustic Lofi Soundscape Generator:
+ * 1. Crisp Rain ("tiếng mưa rào + hạt tí tách kiểu chiên nhẹ", zero hollow wind rumble)
+ * 2. Organic Cat Purr (asymmetric inhale/exhale respiratory cycle + laryngeal glottal pulse harmonics)
+ * 3. Warm Fireplace Crackle
+ * Works 100% offline on iPhone PWA, Mac & PC with zero external CDN dependencies.
  */
 class LofiAmbientEngine {
   private ctx: AudioContext | null = null;
@@ -10,13 +13,15 @@ class LofiAmbientEngine {
   private purrGain: GainNode | null = null;
   private fireGain: GainNode | null = null;
   private initialized = false;
+  private lastClinkMs = 0;
 
   private ensureInit() {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
@@ -25,81 +30,189 @@ class LofiAmbientEngine {
     if (this.initialized) return;
 
     const ctx = this.ctx;
-    const bufferSize = ctx.sampleRate * 3;
+    const sr = ctx.sampleRate;
 
-    // 1. Soft Rain (filtered pink-ish noise)
-    const rainBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    // =========================================================================
+    // 1. REALISTIC RAIN (3-Layer Acoustic Rain: Rain Sheet + Crisp Sizzle + Droplet Patter)
+    // Eliminates <350Hz wind howl and adds crisp pan-sizzle / windowpane droplet texture!
+    // =========================================================================
+    const rainLen = Math.floor(sr * 5);
+    const rainBuffer = ctx.createBuffer(1, rainLen, sr);
     const rainData = rainBuffer.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < bufferSize; i += 1) {
+
+    // Base steady rain + crisp high-frequency micro-sizzle
+    let lpState = 0;
+    let hpPrevIn = 0;
+    let hpPrevOut = 0;
+    for (let i = 0; i < rainLen; i += 1) {
       const white = Math.random() * 2 - 1;
-      b0 = 0.99765 * b0 + white * 0.099046;
-      b1 = 0.963 * b1 + white * 0.2965164;
-      b2 = 0.57 * b2 + white * 1.0526913;
-      rainData[i] = (b0 + b1 + b2 + white * 0.1848) * 0.04;
+      // 1-pole highpass (~420Hz) to strip windy low-end rumble
+      const hp = 0.945 * (hpPrevOut + white - hpPrevIn);
+      hpPrevIn = white;
+      hpPrevOut = hp;
+
+      // Crisp sizzle transients (micro-impulses like gentle frying / fine rain on leaves)
+      const sizzleImpulse =
+        Math.random() > 0.965 ? (Math.random() * 2 - 1) * 0.42 : 0;
+      lpState = lpState * 0.58 + (hp * 0.35 + sizzleImpulse) * 0.42;
+      rainData[i] = lpState * 0.24 + hp * 0.075;
     }
+
+    // Layer distinct natural water droplets hitting roof/leaves (~95 drops/sec)
+    const totalDrops = Math.floor(5 * 95);
+    for (let d = 0; d < totalDrops; d += 1) {
+      const startIdx = Math.floor(Math.random() * (rainLen - Math.floor(sr * 0.02)));
+      const dropDur = Math.floor(sr * (0.0035 + Math.random() * 0.0085));
+      const baseFreq = 1350 + Math.random() * 2900;
+      const amp = 0.035 + Math.random() * 0.075;
+      for (let k = 0; k < dropDur; k += 1) {
+        const t = k / sr;
+        const env = Math.exp(-k / (dropDur * 0.26));
+        // Slight upward pitch chirp as a water bubble pops
+        const phase = 2 * Math.PI * baseFreq * (1 + t * 18) * t;
+        const sample = (Math.sin(phase) * 0.65 + (Math.random() * 2 - 1) * 0.35) * env * amp;
+        rainData[startIdx + k] += sample;
+      }
+    }
+
+    // Cross-fade loop seam (last 40ms) so loop is 100% click-free
+    const fadeSamples = Math.floor(sr * 0.04);
+    for (let i = 0; i < fadeSamples; i += 1) {
+      const alpha = i / fadeSamples;
+      const tailIdx = rainLen - fadeSamples + i;
+      rainData[i] = rainData[i] * alpha + rainData[tailIdx] * (1 - alpha);
+    }
+
     const rainSource = ctx.createBufferSource();
     rainSource.buffer = rainBuffer;
     rainSource.loop = true;
 
-    const rainFilter = ctx.createBiquadFilter();
-    rainFilter.type = 'lowpass';
-    rainFilter.frequency.value = 1400;
+    const rainHighpass = ctx.createBiquadFilter();
+    rainHighpass.type = 'highpass';
+    rainHighpass.frequency.value = 380;
+
+    const rainPresence = ctx.createBiquadFilter();
+    rainPresence.type = 'peaking';
+    rainPresence.frequency.value = 3400;
+    rainPresence.Q.value = 0.85;
+    rainPresence.gain.value = 3.5;
+
+    const rainSoftTop = ctx.createBiquadFilter();
+    rainSoftTop.type = 'lowpass';
+    rainSoftTop.frequency.value = 8200;
 
     this.rainGain = ctx.createGain();
     this.rainGain.gain.value = 0;
-    rainSource.connect(rainFilter);
-    rainFilter.connect(this.rainGain);
+
+    rainSource.connect(rainHighpass);
+    rainHighpass.connect(rainPresence);
+    rainPresence.connect(rainSoftTop);
+    rainSoftTop.connect(this.rainGain);
     this.rainGain.connect(ctx.destination);
     rainSource.start();
 
-    // 2. Cat Purr (warm breathing rhythm ~0.35Hz modulating 26Hz & 52Hz rumble)
-    const purrOsc1 = ctx.createOscillator();
-    purrOsc1.type = 'triangle';
-    purrOsc1.frequency.value = 26;
+    // =========================================================================
+    // 2. REALISTIC CAT PURR (6-Second Seamless Laryngeal Glottal Pulse + Breath Cycle)
+    // Authentic asymmetric inhale (~26.5Hz) + brief pause + exhale (~23.8Hz) with warm chest resonance
+    // =========================================================================
+    const purrDurSec = 6.0; // Exactly 2.5 natural breath cycles (2.4s each) -> seamless loop
+    const purrLen = Math.floor(sr * purrDurSec);
+    const purrBuffer = ctx.createBuffer(1, purrLen, sr);
+    const purrData = purrBuffer.getChannelData(0);
 
-    const purrOsc2 = ctx.createOscillator();
-    purrOsc2.type = 'sine';
-    purrOsc2.frequency.value = 52;
+    let glottalPhase = 0;
+    let chestState1 = 0;
+    let chestState2 = 0;
+    const cyclePeriod = 2.4; // seconds per inhale+exhale
 
-    const purrLfo = ctx.createOscillator();
-    purrLfo.type = 'sine';
-    purrLfo.frequency.value = 0.36;
+    for (let i = 0; i < purrLen; i += 1) {
+      const t = i / sr;
+      const cyclePos = (t % cyclePeriod) / cyclePeriod; // 0..1
 
-    const purrLfoGain = ctx.createGain();
-    purrLfoGain.gain.value = 0.045;
+      // Asymmetric cat breathing envelope:
+      // 0.00..0.44 = Inhale (stronger, slightly faster ~26.6Hz)
+      // 0.44..0.52 = Soft turn-around dip
+      // 0.52..0.95 = Exhale (warmer, deeper ~23.9Hz)
+      // 0.95..1.00 = Gentle rest dip
+      let breathEnv = 0;
+      let f0 = 25;
+      if (cyclePos < 0.45) {
+        const u = cyclePos / 0.45;
+        breathEnv = Math.sin(u * Math.PI) ** 0.72;
+        f0 = 26.4 + Math.sin(u * Math.PI) * 1.1;
+      } else if (cyclePos < 0.52) {
+        breathEnv = 0.16;
+        f0 = 24.8;
+      } else if (cyclePos < 0.95) {
+        const u = (cyclePos - 0.52) / 0.43;
+        breathEnv = 0.82 * Math.sin(u * Math.PI) ** 0.78;
+        f0 = 23.7 + Math.sin(u * Math.PI) * 0.8;
+      } else {
+        breathEnv = 0.14;
+        f0 = 24.2;
+      }
 
-    const purrEnv = ctx.createGain();
-    purrEnv.gain.value = 0.055;
-    purrLfo.connect(purrLfoGain);
-    purrLfoGain.connect(purrEnv.gain);
+      // Organic micro-jitter on vocal cords
+      const jitter = Math.sin(t * 17.3) * 0.25 + Math.sin(t * 31.7) * 0.15;
+      glottalPhase += ((f0 + jitter) / sr) * 2 * Math.PI;
+      if (glottalPhase > 2 * Math.PI) glottalPhase -= 2 * Math.PI;
 
-    const purrFilter = ctx.createBiquadFilter();
-    purrFilter.type = 'lowpass';
-    purrFilter.frequency.value = 180;
+      // Rich glottal pulse (fundamental + warm odd/even harmonics + soft throat click)
+      const h1 = Math.sin(glottalPhase);
+      const h2 = Math.sin(2 * glottalPhase + 0.3) * 0.58;
+      const h3 = Math.sin(3 * glottalPhase + 0.7) * 0.34;
+      const h4 = Math.sin(4 * glottalPhase + 1.1) * 0.19;
+      const h5 = Math.sin(5 * glottalPhase) * 0.09;
+      // Gentle throat flutter impulse at peak of glottal closure
+      const closurePulse = Math.max(0, Math.cos(glottalPhase)) ** 8 * 0.42;
+      // Soft furry breath air during inhale/exhale peaks
+      const breathAir = (Math.random() * 2 - 1) * 0.055 * breathEnv;
+
+      const rawPurr =
+        (h1 * 0.52 + h2 + h3 + h4 + h5 + closurePulse) * breathEnv + breathAir;
+
+      // Two-stage warm chest/throat lowpass smoothing (~230Hz)
+      chestState1 += 0.032 * (rawPurr - chestState1);
+      chestState2 += 0.048 * (chestState1 - chestState2);
+      purrData[i] = chestState2 * 0.52;
+    }
+
+    for (let i = 0; i < fadeSamples; i += 1) {
+      const alpha = i / fadeSamples;
+      const tailIdx = purrLen - fadeSamples + i;
+      purrData[i] = purrData[i] * alpha + purrData[tailIdx] * (1 - alpha);
+    }
+
+    const purrSource = ctx.createBufferSource();
+    purrSource.buffer = purrBuffer;
+    purrSource.loop = true;
+
+    const purrWarmth = ctx.createBiquadFilter();
+    purrWarmth.type = 'lowshelf';
+    purrWarmth.frequency.value = 110;
+    purrWarmth.gain.value = 4.5;
 
     this.purrGain = ctx.createGain();
     this.purrGain.gain.value = 0;
 
-    purrOsc1.connect(purrEnv);
-    purrOsc2.connect(purrEnv);
-    purrEnv.connect(purrFilter);
-    purrFilter.connect(this.purrGain);
+    purrSource.connect(purrWarmth);
+    purrWarmth.connect(this.purrGain);
     this.purrGain.connect(ctx.destination);
+    purrSource.start();
 
-    purrOsc1.start();
-    purrOsc2.start();
-    purrLfo.start();
-
-    // 3. Warm Fireplace / Vinyl Crackle
-    const fireBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    // =========================================================================
+    // 3. WARM FIREPLACE / WOOD CRACKLE
+    // =========================================================================
+    const fireLen = Math.floor(sr * 4);
+    const fireBuffer = ctx.createBuffer(1, fireLen, sr);
     const fireData = fireBuffer.getChannelData(0);
     let lastOut = 0;
-    for (let i = 0; i < bufferSize; i += 1) {
+    for (let i = 0; i < fireLen; i += 1) {
       const white = Math.random() * 2 - 1;
       lastOut = (lastOut + 0.02 * white) / 1.02;
-      const crackle = Math.random() > 0.9982 ? (Math.random() * 2 - 1) * 0.35 : 0;
-      fireData[i] = lastOut * 0.6 + crackle;
+      const crackle =
+        Math.random() > 0.9978 ? (Math.random() * 2 - 1) * 0.42 : 0;
+      fireData[i] = lastOut * 0.52 + crackle;
     }
     const fireSource = ctx.createBufferSource();
     fireSource.buffer = fireBuffer;
@@ -107,8 +220,8 @@ class LofiAmbientEngine {
 
     const fireFilter = ctx.createBiquadFilter();
     fireFilter.type = 'bandpass';
-    fireFilter.frequency.value = 650;
-    fireFilter.Q.value = 0.7;
+    fireFilter.frequency.value = 720;
+    fireFilter.Q.value = 0.65;
 
     this.fireGain = ctx.createGain();
     this.fireGain.gain.value = 0;
@@ -129,17 +242,15 @@ class LofiAmbientEngine {
     const now = this.ctx.currentTime;
 
     if (this.rainGain) {
-      this.rainGain.gain.setTargetAtTime(levels.rain * 0.55, now, 0.08);
+      this.rainGain.gain.setTargetAtTime(levels.rain * 0.72, now, 0.08);
     }
     if (this.purrGain) {
-      this.purrGain.gain.setTargetAtTime(levels.purr * 1.4, now, 0.08);
+      this.purrGain.gain.setTargetAtTime(levels.purr * 1.15, now, 0.08);
     }
     if (this.fireGain) {
-      this.fireGain.gain.setTargetAtTime(levels.fire * 0.45, now, 0.08);
+      this.fireGain.gain.setTargetAtTime(levels.fire * 0.48, now, 0.08);
     }
   }
-
-  private lastClinkMs = 0;
 
   public playPurrChime() {
     if (typeof window === 'undefined') return;
@@ -164,7 +275,10 @@ class LofiAmbientEngine {
   }
 
   public triggerHaptic(pattern: number | number[] = 8) {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function'
+    ) {
       try {
         navigator.vibrate(pattern);
       } catch {
@@ -263,7 +377,6 @@ class LofiAmbientEngine {
       if (!this.ctx) return;
       const now = this.ctx.currentTime;
 
-      // Crisp cork/shell pop
       const popOsc = this.ctx.createOscillator();
       const popGain = this.ctx.createGain();
       popOsc.type = 'triangle';
@@ -276,7 +389,6 @@ class LofiAmbientEngine {
       popOsc.start(now);
       popOsc.stop(now + 0.12);
 
-      // Gentle warm chime after pop
       const chimeOsc = this.ctx.createOscillator();
       const chimeGain = this.ctx.createGain();
       chimeOsc.type = 'sine';
@@ -310,7 +422,8 @@ class LofiAmbientEngine {
         const env = Math.sin(progress * Math.PI);
         const white = Math.random() * 2 - 1;
         prev = (prev + 0.04 * white) / 1.04;
-        const spark = Math.random() > 0.996 ? (Math.random() * 2 - 1) * 0.45 : 0;
+        const spark =
+          Math.random() > 0.996 ? (Math.random() * 2 - 1) * 0.45 : 0;
         data[i] = (prev * 0.8 + spark) * env * 0.28;
       }
       const src = ctx.createBufferSource();

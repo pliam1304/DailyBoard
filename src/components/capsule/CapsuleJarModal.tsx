@@ -28,6 +28,7 @@ import {
   extractCapsulesFromNotes,
   JAR_VESSELS,
   parseCapsuleStyle,
+  pickMysteryPill,
   type CapsuleCharmId,
   type CapsuleColorId,
   type CapsuleFinishId,
@@ -1460,15 +1461,57 @@ export function CapsuleJarModal({
     }, 260);
   };
 
+  const handleDropMysteryMixPill = () => {
+    const mystery = pickMysteryPill({ chaoticMix: true });
+    const nowIso = new Date().toISOString();
+    const newId = createUuid();
+    const mysteryCapsule: NoteItem = {
+      id: newId,
+      entryDate,
+      kind: 'time_capsule',
+      title: mystery.title,
+      content: mystery.content,
+      paperStyle: encodeCapsuleStyle(
+        mystery.colorId,
+        mystery.prescriptionId,
+        0,
+        mystery.charmId,
+        mystery.scrollSkinId,
+        mystery.finishId
+      ),
+      isPrivate: false,
+      pinned: false,
+      authorRole: sharing.activeRole,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    pendingDropIdRef.current = newId;
+    setCorkStateImmediate(true);
+    setSelectedCapsuleId(null);
+    setMode('jar');
+    ambientEngine.playCorkPop();
+    onAddNote(mysteryCapsule);
+    setTimeout(() => {
+      setCorkStateImmediate(false);
+    }, 900);
+  };
+
   const handleSaveOrDropCapsule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (sealingCinema !== 'none') return;
     setComposeError('');
-    const cleanText = sanitizeText(contentDraft, 8000);
-    if (!cleanText) {
-      setComposeError('Hãy viết vài dòng nhắn gửi để cuộn vào viên thuốc nhé!');
+    const rawTyped = sanitizeText(contentDraft, 8000);
+    if (!rawTyped && editingCapsuleId) {
+      setComposeError('Nội dung viên thuốc không được để trống khi chỉnh sửa.');
       return;
     }
+
+    // Góp ý 3b: If message is left blank when dropping a new capsule, auto-fill a chaotic/soothing mystery pill!
+    const mysteryFallback = !rawTyped
+      ? pickMysteryPill({ chaoticMix: true })
+      : null;
+    const cleanText = rawTyped || mysteryFallback!.content;
 
     const effectiveUnlockDate =
       selectedPresc === 'time_locked'
@@ -1493,8 +1536,21 @@ export function CapsuleJarModal({
       finalContent = await encryptPrivateContent(cleanText, pinToUse);
     }
 
+    const effectiveColor = mysteryFallback ? mysteryFallback.colorId : selectedColor;
+    const effectivePresc =
+      mysteryFallback && selectedPresc !== 'time_locked'
+        ? mysteryFallback.prescriptionId
+        : selectedPresc;
+    const effectiveCharm = mysteryFallback ? mysteryFallback.charmId : selectedCharm;
+    const effectiveScroll = mysteryFallback
+      ? mysteryFallback.scrollSkinId
+      : selectedScrollSkin;
+    const effectiveFinish = mysteryFallback
+      ? mysteryFallback.finishId
+      : selectedFinish;
+
     const prescMeta =
-      CAPSULE_PRESCRIPTIONS.find((p) => p.id === selectedPresc) ??
+      CAPSULE_PRESCRIPTIONS.find((p) => p.id === effectivePresc) ??
       CAPSULE_PRESCRIPTIONS[0];
     const nowIso = new Date().toISOString();
 
@@ -1533,15 +1589,17 @@ export function CapsuleJarModal({
       kind: 'time_capsule',
       title:
         sanitizeText(titleDraft, 120) ||
-        `${prescMeta.emoji} ${prescMeta.label}`,
+        (mysteryFallback
+          ? mysteryFallback.title
+          : `${prescMeta.emoji} ${prescMeta.label}`),
       content: finalContent,
       paperStyle: encodeCapsuleStyle(
-        selectedColor,
-        selectedPresc,
+        effectiveColor,
+        effectivePresc,
         0,
-        selectedCharm,
-        selectedScrollSkin,
-        selectedFinish
+        effectiveCharm,
+        effectiveScroll,
+        effectiveFinish
       ),
       isPrivate: isPrivateDraft,
       unlockDate: effectiveUnlockDate,
@@ -2011,7 +2069,7 @@ export function CapsuleJarModal({
               rows={4}
               value={contentDraft}
               onChange={(e) => setContentDraft(e.target.value)}
-              placeholder="Viết lá thư nhỏ cuộn vào trong viên thuốc..."
+              placeholder="Viết lời nhắn cuộn vào viên thuốc... (Hoặc cứ để trống rồi bấm Thả vào lọ để tự trộn bốc mù: Thuốc độc 😈, Thuốc cảm, Thuốc xoa dịu...)"
               className={`w-full resize-none rounded-2xl border p-3 text-xs leading-relaxed outline-none ${
                 isNight
                   ? 'border-[#5a4230] bg-[#32251c] text-[#f4e8d6] placeholder:text-[#b39b82]'
@@ -2080,14 +2138,20 @@ export function CapsuleJarModal({
               <button
                 type="submit"
                 disabled={sealingCinema !== 'none'}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-[#3d7c57] px-5 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:bg-[#316647] disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-[#487A58] px-5 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:bg-[#3B6649] disabled:opacity-60"
               >
-                <Check className="h-4 w-4" />
+                {contentDraft.trim() || editingCapsuleId ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Dices className="h-4 w-4" />
+                )}
                 {sealingCinema !== 'none'
                   ? 'Đang đóng nắp...'
                   : editingCapsuleId
                     ? 'Lưu thay đổi'
-                    : 'Thả vào lọ'}
+                    : contentDraft.trim()
+                      ? 'Thả vào lọ'
+                      : 'Thả viên bốc mù vào lọ'}
               </button>
             </div>
           </form>
@@ -2624,11 +2688,27 @@ export function CapsuleJarModal({
                         type="button"
                         onClick={handleDrawRandomCapsule}
                         disabled={filteredCapsules.length === 0}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#b57a29] px-3 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#99651f] disabled:opacity-45"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#B86B4B] px-3 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#A35C3E] disabled:opacity-45"
                       >
                         <Shuffle className="h-3.5 w-3.5" /> Chọn ngẫu nhiên
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={handleDropMysteryMixPill}
+                      className={`mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-bold transition ${
+                        isNight
+                          ? 'border-[#5C4435] bg-[#2B211A] text-[#F2DFCE] hover:bg-[#352920]'
+                          : 'border-[#DFC4AA] bg-[#FAF1E6] text-[#5C3D28] hover:bg-[#F3E4D2]'
+                      }`}
+                    >
+                      <Dices className="h-3.5 w-3.5 text-[#B86B4B]" />
+                      <span>
+                        Trộn thêm 1 viên bốc mù (Thuốc độc 😈 • Thuốc cảm • Xoa
+                        dịu)
+                      </span>
+                    </button>
                   </div>
                 </div>
               )}

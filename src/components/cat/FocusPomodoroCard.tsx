@@ -77,16 +77,16 @@ export function FocusPomodoroCard({
 
   return (
     <div
-      className={`rounded-3xl border-2 p-4 shadow-md transition-colors ${
+      className={`stationery-card rounded-2xl border p-4 transition-colors ${
         isNight
-          ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
-          : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
+          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
       }`}
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-[#b57a29] text-white shadow-xs">
-            <Timer className="h-4 w-4" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#B86B4B]/15 text-[#B86B4B]">
+            <Timer className="h-4 w-4" strokeWidth={1.75} />
           </div>
           <div>
             <h3 className="text-xs font-extrabold">Đồng hồ tập trung</h3>

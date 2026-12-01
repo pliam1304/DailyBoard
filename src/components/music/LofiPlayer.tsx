@@ -358,18 +358,19 @@ export function LofiPlayer({
 
   return (
     <div
-      className={`rounded-3xl border-2 p-4 shadow-md transition-colors ${
+      className={`stationery-card rounded-2xl border p-4 transition-colors ${
         isNight
-          ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
-          : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
+          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
       }`}
     >
       {/* Header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#3a75a8] text-white shadow-sm">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#B86B4B]/15 text-[#B86B4B]">
             <Disc3
-              className={`h-5 w-5 ${activeTrack ? 'animate-spin' : ''}`}
+              className={`h-4 w-4 ${activeTrack ? 'animate-spin' : ''}`}
+              strokeWidth={1.75}
               style={{ animationDuration: '5s' }}
             />
           </div>
@@ -940,20 +941,26 @@ export function LofiPlayer({
 
       {/* Built-in Lofi Ambient Mixer */}
       <div
-        className={`mt-3 rounded-2xl border p-2.5 ${
+        className={`mt-3 rounded-xl border p-3 ${
           isNight
-            ? 'border-[#5a4230] bg-[#241b14] text-[#f2e5d2]'
-            : 'border-[#e0ccb0] bg-[#f5ecdc] text-[#382619]'
+            ? 'border-[#342D27] bg-[#25201B] text-[#EDE3D8]'
+            : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#2C2520]'
         }`}
       >
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold">
-          <Volume2 className="h-3.5 w-3.5" />
-          <span>Âm thanh nền</span>
+        <div className="mb-2 flex items-center justify-between text-[11px] font-bold">
+          <span className="inline-flex items-center gap-1.5">
+            <Volume2 className="h-3.5 w-3.5 text-[#B86B4B]" strokeWidth={1.75} />
+            <span>Âm thanh tự nhiên chân thực</span>
+          </span>
+          <span className="text-[10px] font-normal opacity-65">
+            Trộn đa lớp
+          </span>
         </div>
-        <div className="grid grid-cols-3 gap-2 text-[11px]">
+        <div className="grid grid-cols-3 gap-2.5 text-[11px]">
           <label className="flex flex-col gap-1">
-            <span className="flex items-center gap-1 font-semibold">
-              <CloudRain className="h-3 w-3 text-[#3a75a8]" /> Mưa rơi
+            <span className="flex items-center gap-1 font-medium">
+              <CloudRain className="h-3 w-3 text-[#4A6FA5]" strokeWidth={1.75} />{' '}
+              Mưa hạt nhỏ
             </span>
             <input
               type="range"
@@ -964,12 +971,13 @@ export function LofiPlayer({
               onChange={(e) =>
                 setAmbient((prev) => ({ ...prev, rain: Number(e.target.value) }))
               }
-              className="accent-[#3a75a8]"
+              className="accent-[#4A6FA5]"
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="flex items-center gap-1 font-semibold">
-              <Heart className="h-3 w-3 text-[#c45b6d]" /> Mèo gừ
+            <span className="flex items-center gap-1 font-medium">
+              <Heart className="h-3 w-3 text-[#B86B4B]" strokeWidth={1.75} />{' '}
+              Mèo thở gừ
             </span>
             <input
               type="range"
@@ -980,12 +988,13 @@ export function LofiPlayer({
               onChange={(e) =>
                 setAmbient((prev) => ({ ...prev, purr: Number(e.target.value) }))
               }
-              className="accent-[#c45b6d]"
+              className="accent-[#B86B4B]"
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="flex items-center gap-1 font-semibold">
-              <Flame className="h-3 w-3 text-[#c87d32]" /> Lửa ấm
+            <span className="flex items-center gap-1 font-medium">
+              <Flame className="h-3 w-3 text-[#C87D32]" strokeWidth={1.75} />{' '}
+              Củi tí tách
             </span>
             <input
               type="range"
@@ -996,7 +1005,7 @@ export function LofiPlayer({
               onChange={(e) =>
                 setAmbient((prev) => ({ ...prev, fire: Number(e.target.value) }))
               }
-              className="accent-[#c87d32]"
+              className="accent-[#C87D32]"
             />
           </label>
         </div>

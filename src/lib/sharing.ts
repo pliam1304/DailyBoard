@@ -2,9 +2,20 @@ import type {
   BoardInvitation,
   BoardMember,
   BoardSharingState,
+  CatDecorId,
   CatyStoreData,
+  DayPhoto,
+  FinanceEntry,
+  FinanceMoodTag,
   HeartColor,
+  ItemVisibility,
   MemberRole,
+  NoteItem,
+  ReminderCategory,
+  ReminderItem,
+  SyncScopeMode,
+  UserProfile,
+  VoiceMemo,
 } from '@/types/catyboard';
 
 export const DEFAULT_BOARD_TITLE = 'Name';
@@ -213,6 +224,8 @@ export function inviteSecondPerson(
     boardId?: string;
     inviteCode?: string;
     activateDuoImmediately?: boolean;
+    syncScope?: SyncScopeMode;
+    sharedSince?: string;
   }
 ): BoardSharingState {
   const normalizedEmail = inviteeEmail.trim().toLowerCase() || OPEN_INVITE_EMAIL;
@@ -230,6 +243,12 @@ export function inviteSecondPerson(
   const partnerNickname =
     options?.partnerNickname?.trim() || DEFAULT_PARTNER_NICKNAME;
   const inviteCode = options?.inviteCode || generateInviteCode();
+  const syncScope: SyncScopeMode =
+    options?.syncScope ?? sharing.syncScope ?? 'all_history';
+  const sharedSince =
+    syncScope === 'from_join_onward'
+      ? options?.sharedSince || sharing.sharedSince || now
+      : undefined;
 
   const updatedOwner: BoardMember = {
     ...existingOwner,
@@ -264,6 +283,8 @@ export function inviteSecondPerson(
     members,
     pendingInvite: invitation,
     activeRole: sharing.activeRole,
+    syncScope,
+    sharedSince,
   };
 }
 
@@ -345,6 +366,8 @@ export function normalizeStoreData(raw: Partial<CatyStoreData>): CatyStoreData {
           members: raw.sharing.members,
           pendingInvite: raw.sharing.pendingInvite ?? null,
           activeRole: raw.sharing.activeRole || 'owner',
+          syncScope: raw.sharing.syncScope,
+          sharedSince: raw.sharing.sharedSince,
         }
       : defaultSharing,
     syncedTrack: raw.syncedTrack ?? null,
@@ -357,3 +380,206 @@ export function normalizeStoreData(raw: Partial<CatyStoreData>): CatyStoreData {
     tracks: raw.tracks ?? [],
   };
 }
+
+// --- Co-Owners, Sync Boundary (sharedSince) & Per-Item Visibility Helpers ---
+
+export function extractSharingSyncMetaFromDecor(
+  activeDecor?: CatDecorId[]
+): { syncScope: SyncScopeMode; sharedSince?: string } {
+  const list = activeDecor ?? [];
+  const scopeToken = list.find(
+    (d) => typeof d === 'string' && d.startsWith('sync_scope:')
+  );
+  const sinceToken = list.find(
+    (d) => typeof d === 'string' && d.startsWith('shared_since:')
+  );
+  const rawScope = scopeToken ? scopeToken.slice('sync_scope:'.length) : '';
+  const syncScope: SyncScopeMode =
+    rawScope === 'from_join_onward' ? 'from_join_onward' : 'all_history';
+  const sharedSince = sinceToken
+    ? sinceToken.slice('shared_since:'.length) || undefined
+    : undefined;
+  return { syncScope, sharedSince };
+}
+
+export function applySharingSyncMetaToDecor(
+  activeDecor: CatDecorId[] | undefined,
+  syncScope: SyncScopeMode,
+  sharedSince?: string
+): CatDecorId[] {
+  const cleaned = (activeDecor ?? []).filter(
+    (d) =>
+      !(
+        typeof d === 'string' &&
+        (d.startsWith('sync_scope:') || d.startsWith('shared_since:'))
+      )
+  );
+  const next: CatDecorId[] = [...cleaned, `sync_scope:${syncScope}`];
+  if (syncScope === 'from_join_onward' && sharedSince) {
+    next.push(`shared_since:${sharedSince}`);
+  }
+  return next;
+}
+
+/**
+ * Determines whether an item should be visible to the current viewer in 2-person Co-Owner mode.
+ * Respects both explicit per-item `visibility === 'solo'` (or `isPrivate`) AND the board's
+ * `sharedSince` boundary when `syncScope === 'from_join_onward'`.
+ */
+export function isItemVisibleToViewer(
+  item: {
+    authorRole?: MemberRole;
+    visibility?: ItemVisibility;
+    isPrivate?: boolean;
+    createdAt?: string;
+  },
+  sharing: BoardSharingState,
+  profile?: Pick<UserProfile, 'activeDecor'>
+): boolean {
+  if (!isSharedDuo(sharing)) return true;
+
+  const myRole = sharing.activeRole || 'owner';
+  const itemRole = item.authorRole || 'owner';
+  if (itemRole === myRole) return true;
+
+  // Explicit personal-only visibility
+  if (item.visibility === 'solo' || item.isPrivate) {
+    return false;
+  }
+
+  // Sync-from-join-time boundary check
+  const decorMeta = profile
+    ? extractSharingSyncMetaFromDecor(profile.activeDecor)
+    : { syncScope: 'all_history' as const, sharedSince: undefined };
+  const effectiveScope = sharing.syncScope || decorMeta.syncScope;
+  const effectiveSince = sharing.sharedSince || decorMeta.sharedSince;
+
+  if (effectiveScope === 'from_join_onward' && effectiveSince && item.createdAt) {
+    const itemMs = Date.parse(item.createdAt);
+    const sinceMs = Date.parse(effectiveSince);
+    if (Number.isFinite(itemMs) && Number.isFinite(sinceMs) && itemMs < sinceMs) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// --- Lossless Backward-Compatible Metadata Codecs for Cloud Columns ---
+
+const VALID_REMINDER_CATS: ReminderCategory[] = [
+  'life',
+  'work',
+  'self-care',
+  'cat',
+];
+
+export function encodeReminderCategoryMeta(
+  category: ReminderCategory,
+  cancelled?: boolean,
+  visibility?: ItemVisibility
+): string {
+  const parts: string[] = [category || 'life'];
+  if (cancelled) parts.push('cancelled');
+  if (visibility === 'solo') parts.push('solo');
+  return parts.join('|');
+}
+
+export function decodeReminderCategoryMeta(raw?: string | null): {
+  category: ReminderCategory;
+  cancelled: boolean;
+  visibility?: ItemVisibility;
+} {
+  const parts = String(raw || 'life').split('|');
+  const base = VALID_REMINDER_CATS.includes(parts[0] as ReminderCategory)
+    ? (parts[0] as ReminderCategory)
+    : 'life';
+  return {
+    category: base,
+    cancelled: parts.includes('cancelled'),
+    visibility: parts.includes('solo') ? 'solo' : undefined,
+  };
+}
+
+const VALID_FINANCE_MOODS: FinanceMoodTag[] = [
+  'treat',
+  'essential',
+  'impulse',
+  'proud',
+  'gift',
+];
+
+export function encodeFinanceMoodMeta(
+  moodTag: FinanceMoodTag,
+  visibility?: ItemVisibility
+): string {
+  return visibility === 'solo' ? `${moodTag}|solo` : moodTag;
+}
+
+export function decodeFinanceMoodMeta(raw?: string | null): {
+  moodTag: FinanceMoodTag;
+  visibility?: ItemVisibility;
+} {
+  const parts = String(raw || 'essential').split('|');
+  const base = VALID_FINANCE_MOODS.includes(parts[0] as FinanceMoodTag)
+    ? (parts[0] as FinanceMoodTag)
+    : 'essential';
+  return {
+    moodTag: base,
+    visibility: parts.includes('solo') ? 'solo' : undefined,
+  };
+}
+
+export const SOLO_PHOTO_REACTION_MARKER = '__solo__';
+
+export function encodePhotoReactionsWithVisibility(
+  reactions: string[] | undefined,
+  visibility?: ItemVisibility
+): string[] {
+  const clean = (reactions ?? []).filter((r) => r !== SOLO_PHOTO_REACTION_MARKER);
+  return visibility === 'solo'
+    ? [...clean.slice(0, 9), SOLO_PHOTO_REACTION_MARKER]
+    : clean.slice(0, 10);
+}
+
+export function decodePhotoReactionsWithVisibility(raw?: unknown): {
+  reactions: string[];
+  visibility?: ItemVisibility;
+} {
+  if (!Array.isArray(raw)) return { reactions: [] };
+  const strs = raw.filter((r): r is string => typeof r === 'string');
+  const isSolo = strs.includes(SOLO_PHOTO_REACTION_MARKER);
+  return {
+    reactions: strs.filter((r) => r !== SOLO_PHOTO_REACTION_MARKER),
+    visibility: isSolo ? 'solo' : undefined,
+  };
+}
+
+export function encodeVoiceTitleWithVisibility(
+  title: string,
+  visibility?: ItemVisibility
+): string {
+  const clean = title.replace(/\s*\[solo\]$/i, '').trim() || 'Ghi âm giọng nói';
+  return visibility === 'solo' ? `${clean.slice(0, 110)} [solo]` : clean.slice(0, 120);
+}
+
+export function decodeVoiceTitleWithVisibility(raw?: string | null): {
+  title: string;
+  visibility?: ItemVisibility;
+} {
+  const text = String(raw || 'Ghi âm giọng nói');
+  if (/\s*\[solo\]$/i.test(text)) {
+    return {
+      title: text.replace(/\s*\[solo\]$/i, '').trim() || 'Ghi âm giọng nói',
+      visibility: 'solo',
+    };
+  }
+  return { title: text, visibility: undefined };
+}
+
+export type AnyBoardItemForVisibility =
+  | DayPhoto
+  | NoteItem
+  | ReminderItem
+  | FinanceEntry
+  | VoiceMemo;

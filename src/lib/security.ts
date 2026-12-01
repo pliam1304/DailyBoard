@@ -26,9 +26,10 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
 ] as const;
 
 export const MAX_IMAGE_FILE_BYTES = 25 * 1024 * 1024; // 25 MB raw before compression
+export const MAX_AUDIO_FILE_BYTES = 10 * 1024 * 1024; // 10 MB uploaded audio file
 export const MAX_COMPRESSED_DATAURL_CHARS = 3_500_000; // ~2.5 MB base64
-export const MAX_VOICE_DATAURL_CHARS = 2_000_000; // ~1.5 MB base64
-export const MAX_BACKUP_FILE_BYTES = 15 * 1024 * 1024; // 15 MB JSON backup
+export const MAX_VOICE_DATAURL_CHARS = 15_000_000; // ~10 MB base64 for uploaded audio files
+export const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024; // 25 MB JSON backup
 
 export function sanitizeText(value: string, maxLength = 500): string {
   return value.replace(CONTROL_CHARS_RE, '').trim().slice(0, maxLength);
@@ -141,9 +142,40 @@ export function isAllowedPhotoDataUrl(dataUrl: string): boolean {
 
 export function isAllowedAudioDataUrl(dataUrl: string): boolean {
   if (!dataUrl || dataUrl.length > MAX_VOICE_DATAURL_CHARS) return false;
-  return /^data:audio\/(webm|mp4|mpeg|ogg|wav|x-m4a)(;codecs=[^;,]+)?;base64,/i.test(
-    dataUrl
+  if (dataUrl.startsWith('https://')) return true;
+  return /^data:audio\/(webm|mp4|mpeg|mp3|ogg|wav|x-wav|wave|aac|x-m4a|m4a)(;[^,]+)?,/.test(
+    dataUrl.toLowerCase()
   );
+}
+
+export function validateAudioFile(file: {
+  type: string;
+  size: number;
+  name?: string;
+}): { ok: true } | { ok: false; reason: string } {
+  const mime = (file.type || '').toLowerCase().trim();
+  const lowerName = (file.name || '').toLowerCase().trim();
+  const hasAllowedExt = /\.(mp3|m4a|wav|ogg|oga|opus|webm|aac|mp4|caf)$/i.test(
+    lowerName
+  );
+  const isAudioMime =
+    mime.startsWith('audio/') ||
+    (mime === 'video/mp4' && lowerName.endsWith('.m4a')) ||
+    ((!mime || mime === 'application/octet-stream') && hasAllowedExt);
+
+  if (!isAudioMime && !hasAllowedExt) {
+    return {
+      ok: false,
+      reason: 'Chỉ hỗ trợ tệp âm thanh (MP3, M4A, WAV, OGG, AAC, WebM).',
+    };
+  }
+  if (file.size <= 0 || file.size > MAX_AUDIO_FILE_BYTES) {
+    return {
+      ok: false,
+      reason: 'Tệp âm thanh vượt quá 10MB. Hãy chọn tệp gọn hơn nhé!',
+    };
+  }
+  return { ok: true };
 }
 
 // --- Salted SHA-256 PIN Hashing (Web Crypto API) ---

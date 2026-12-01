@@ -266,10 +266,10 @@ export function NotesAndLetters({
       {/* Add Note / Tâm Thư / Time Capsule Composer */}
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className={`rounded-3xl border-2 p-4 shadow-sm ${
+        className={`stationery-card rounded-2xl border p-4 ${
           isNight
-            ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
-            : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
+            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
+            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
         }`}
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

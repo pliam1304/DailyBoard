@@ -48,19 +48,24 @@ Tài liệu ghi nhận các quyết định kỹ thuật quan trọng, bối c�
 
 ---
 
-## Định Hướng Mở Rộng Tương Lai (Open Design Notes — Chưa Triển Khai)
+## ADR-07: Outbox v2 Tuần Tự Hóa & Update-Before-Insert Chống Mất Chú Thích Polaroid
+- **Bối cảnh:** Khi 2 người cùng dùng hoặc gõ nhanh trên điện thoại, thao tác `upsert` ghi đè `author_id` bị trigger `trg_day_photos_ownership` từ chối, đồng thời các lượt flush song song hoặc lưu ảnh base64 vào `localStorage` gây tràn hạn mức 5MB làm mất chú thích vừa nhập.
+- **Quyết định:** Tách dữ liệu nhị phân khỏi `localStorage` (`stripOutboxOpMedia` / `rehydrateOutboxOpMedia`), tuần tự hóa hàng đợi theo từng tài khoản kèm `queuedAt` (`removeCompletedOutboxOps`), thực hiện `UPDATE` trước `INSERT` (giữ nguyên `author_id` gốc) và chặn `pullStoreFromSupabase` / Realtime ghi đè mục đang chờ trong Outbox.
+- **Lý do:** Đảm bảo không bao giờ mất chữ khi gõ chú thích ảnh hoặc ghi chú mặt sau trên cả iOS Safari lẫn chế độ 2 người.
 
-> [!NOTE]
-> Mục dưới đây ghi lại các ý tưởng kiến trúc & tính năng cho các phiên bản tiếp theo, **chưa triển khai trong mã nguồn hiện tại**:
->
-> 1. **Tái thiết kế vai trò bình đẳng & Phạm vi chia sẻ khi ghép 2 người:**
->    - **Vai trò ngang hàng (Co-Owners):** Xem xét bỏ sự phân biệt cứng giữa `owner` và `partner` sau khi 2 người đã cùng tham gia bảng chung, để cả hai có quyền hạn bình đẳng như nhau trên không gian chung.
->    - **Tùy chọn mốc thời gian & phạm vi đồng bộ khi mời:** Khi gửi lời mời ghép bảng, cho phép người mời chọn giữa *chỉ đồng bộ dữ liệu mới từ thời điểm ghép bảng trở đi* (giữ kín lịch sử cũ) hoặc *chia sẻ toàn bộ dữ liệu trước đó*.
->    - **Kiểm soát hiển thị linh hoạt hơn (Visibility Controls):** Cho phép chọn mức độ hiển thị (chung / chỉ mình tôi) trực quan hơn theo từng hạng mục dữ liệu thay vì chỉ giới hạn ở ghi chú riêng tư.
-> 2. **Bổ sung lớp ORM trung gian giữa Supabase PostgreSQL & Ứng dụng (đề xuất: Drizzle ORM):**
->    - Thêm lớp truy vấn type-safe (Drizzle ORM + schema TypeScript + migration chuẩn hóa) ở tầng Server/API Route Handlers thay vì gọi query trực tiếp kiểu string từ client, giúp kiểm soát schema chặt chẽ và giảm phụ thuộc vào SDK PostgREST.
-> 3. **Đánh giá nâng cấp xác thực với Better Auth:**
->    - Nghiên cứu tích hợp **Better Auth** (hỗ trợ sẵn Passkey/WebAuthn, OAuth đa nhà cung cấp, 2FA TOTP, quản lý session/thiết bị chi tiết, plugin Drizzle adapter) kết hợp với lớp ORM ở mục (2), đồng thời thiết kế phương án tương thích với bảo mật bảng (chuyển phân quyền sang tầng Server/API hoặc cấp custom JWT cho Supabase Realtime/Storage).
+---
+
+## ADR-08: Đồng Sở Hữu Ngang Quyền (Equal Co-Owners), Mốc `sharedSince` & Hiển Thị Từng Mục
+- **Bối cảnh:** Sau khi ghép bảng chung, cả hai thành viên đều cùng xây dựng nhật ký ngang nhau; đồng thời người mời cần quyền chọn có chia sẻ dữ liệu lịch sử trước lúc ghép bảng hay không.
+- **Quyết định:** Thiết kế mô hình **Đồng sở hữu ngang quyền**, cho phép chọn `syncScope` (`all_history` hoặc `from_join_onward` kèm mốc `sharedSince`) và bổ sung cờ `visibility` (`shared` / `solo`) trên từng bức ảnh, lời nhắc, khoản thu chi và bản ghi âm qua cơ chế mã hóa metadata tương thích ngược 100% với bảng Supabase đang chạy.
+- **Lý do:** Nâng cấp quyền riêng tư linh hoạt ngay lập tức mà không gây gián đoạn hay bắt buộc migrate phá vỡ dữ liệu của người dùng hiện hữu.
+
+---
+
+## ADR-09: Bổ Sung Tầng `BoardRepository`, Drizzle ORM & Better Auth Tương Thích Song Song
+- **Bối cảnh:** Cần lớp truy vấn cơ sở dữ liệu type-safe phía máy chủ và nền tảng xác thực hiện đại dễ mở rộng mà không làm mất phiên đăng nhập Supabase Auth hiện tại.
+- **Quyết định:** Đóng gói giao tiếp dữ liệu qua `BoardRepository` (`src/lib/boardRepository.ts`), định nghĩa đầy đủ 14 bảng PostgreSQL bằng **Drizzle ORM** (`src/db/schema.ts`, `src/db/index.ts`, `/api/board/sync`) và tích hợp **Better Auth** (`src/lib/auth.ts`, `/api/auth/[...all]`) chạy song song khi cấu hình `DATABASE_URL` & `BETTER_AUTH_SECRET`.
+- **Lý do:** Vừa có kiến trúc ORM + Auth chuẩn chỉnh mở rộng lâu dài, vừa bảo toàn 100% dữ liệu và tài khoản đang hoạt động trên Vercel/Supabase.
 
 ---
 

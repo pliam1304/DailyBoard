@@ -5,10 +5,19 @@ import {
   type User,
 } from '@supabase/supabase-js';
 import {
+  decodeFinanceMoodMeta,
+  decodePhotoReactionsWithVisibility,
+  decodeReminderCategoryMeta,
+  decodeVoiceTitleWithVisibility,
   DEFAULT_BOARD_TITLE,
   DEFAULT_OWNER_NICKNAME,
   DEFAULT_PARTNER_NICKNAME,
+  encodeFinanceMoodMeta,
+  encodePhotoReactionsWithVisibility,
+  encodeReminderCategoryMeta,
+  encodeVoiceTitleWithVisibility,
   extractInviteCodeFromInput,
+  extractSharingSyncMetaFromDecor,
   generateInviteCode,
   isUuid,
   OPEN_INVITE_EMAIL,
@@ -20,7 +29,14 @@ import {
   sanitizeText,
   validateSafeHttpUrl,
 } from '@/lib/security';
-import { loadOutbox, saveOutbox, type OutboxOp } from '@/lib/outbox';
+import { loadStore } from '@/lib/storage';
+import {
+  hasPendingOutboxTarget,
+  loadOutbox,
+  rehydrateOutboxOpMedia,
+  removeCompletedOutboxOps,
+  type OutboxOp,
+} from '@/lib/outbox';
 import type {
   BoardInvitation,
   BoardMember,
@@ -373,14 +389,44 @@ export async function deleteCloudItem(
   }
 }
 
+function dataUrlToSafeAudioBlob(
+  dataUrl: string
+): { blob: Blob; ext: string } | null {
+  if (!isAllowedAudioDataUrl(dataUrl) || !dataUrl.startsWith('data:')) return null;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return null;
+  const header = dataUrl.slice(0, commaIdx);
+  const data = dataUrl.slice(commaIdx + 1);
+  if (!header.includes(';base64')) return null;
+  const mimeMatch = header.match(/data:([^;]+)/i);
+  const mime = (mimeMatch?.[1] || 'audio/webm').toLowerCase();
+
+  const bin = atob(data);
+  if (bin.length === 0 || bin.length > 10 * 1024 * 1024) return null;
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  const ext = mime.includes('mpeg') || mime.includes('mp3')
+    ? 'mp3'
+    : mime.includes('mp4') || mime.includes('m4a')
+      ? 'm4a'
+      : mime.includes('wav')
+        ? 'wav'
+        : mime.includes('ogg')
+          ? 'ogg'
+          : 'webm';
+  return { blob: new Blob([bytes], { type: mime }), ext };
+}
+
 async function upsertSinglePhoto(
   client: SupabaseClient,
   user: User,
   boardId: string,
   activeRole: MemberRole,
   photo: DayPhoto
-): Promise<void> {
-  if (!isUuid(photo.id)) return;
+): Promise<string | undefined> {
+  if (!isUuid(photo.id)) return undefined;
   let storagePath = photo.storagePath;
   if (!storagePath && photo.dataUrl.startsWith('data:')) {
     const parsed = dataUrlToSafeImageBlob(photo.dataUrl);
@@ -395,16 +441,72 @@ async function upsertSinglePhoto(
       if (!uploadRes.error) {
         storagePath = bucketPath;
       } else {
-        // Fallback: store compressed dataUrl directly in Postgres day_photos.storage_path
         storagePath = photo.dataUrl;
       }
     } else if (isAllowedPhotoDataUrl(photo.dataUrl)) {
       storagePath = photo.dataUrl;
     }
   }
-  if (!storagePath) return;
 
-  const { error } = await client.from('day_photos').upsert({
+  const encodedReactions = encodePhotoReactionsWithVisibility(
+    photo.reactions,
+    photo.visibility
+  );
+  const safeComments = await Promise.all(
+    (photo.comments ?? []).slice(0, 50).map(async (c) => {
+      if (
+        c.id === '__polaroid_back_voice__' &&
+        typeof c.text === 'string' &&
+        c.text.startsWith('data:audio/') &&
+        c.text.length > 400_000
+      ) {
+        const parsedAudio = dataUrlToSafeAudioBlob(c.text);
+        if (parsedAudio) {
+          const audioPath = `${boardId}/polaroid/${photo.id}.${parsedAudio.ext}`;
+          const upAudio = await client.storage
+            .from('daily-audio')
+            .upload(audioPath, parsedAudio.blob, {
+              upsert: true,
+              contentType: parsedAudio.blob.type,
+            });
+          if (!upAudio.error) {
+            return { ...c, text: `storage:daily-audio/${audioPath}` };
+          }
+        }
+      }
+      return c;
+    })
+  );
+
+  // Step 1: Try UPDATE first without touching immutable `author_id` or `board_id`
+  // (Prevents `trg_day_photos_ownership` from rejecting Co-Owner caption/reaction edits!)
+  const updatePayload: Record<string, unknown> = {
+    entry_date: photo.entryDate,
+    caption: sanitizeText(photo.caption, 180),
+    washi_style: encodeWashiAndFrame(photo.washiStyle, photo.frameColor),
+    rotation_deg: photo.rotationDeg,
+    is_cover: photo.isCover,
+    reactions: encodedReactions,
+    comments: safeComments,
+  };
+  if (storagePath) {
+    updatePayload.storage_path = storagePath;
+  }
+
+  const updatedRes = await client
+    .from('day_photos')
+    .update(updatePayload)
+    .eq('id', photo.id)
+    .eq('board_id', boardId)
+    .select('id');
+
+  if (!updatedRes.error && Array.isArray(updatedRes.data) && updatedRes.data.length > 0) {
+    return storagePath;
+  }
+
+  // Step 2: Row does not exist yet -> INSERT new photo with `author_id`
+  if (!storagePath) return undefined;
+  const { error } = await client.from('day_photos').insert({
     id: photo.id,
     board_id: boardId,
     author_id: user.id,
@@ -415,11 +517,12 @@ async function upsertSinglePhoto(
     washi_style: encodeWashiAndFrame(photo.washiStyle, photo.frameColor),
     rotation_deg: photo.rotationDeg,
     is_cover: photo.isCover,
-    reactions: (photo.reactions ?? []).slice(0, 10),
-    comments: (photo.comments ?? []).slice(0, 50),
+    reactions: encodedReactions,
+    comments: safeComments,
     created_at: photo.createdAt,
   });
   if (error) throw error;
+  return storagePath;
 }
 
 async function executeOutboxOp(
@@ -428,7 +531,7 @@ async function executeOutboxOp(
   boardId: string,
   activeRole: MemberRole,
   op: OutboxOp
-): Promise<void> {
+): Promise<{ syncedPhotoPath?: string }> {
   switch (op.kind) {
     case 'upsert_board': {
       const { error } = await client
@@ -451,7 +554,7 @@ async function executeOutboxOp(
         })
         .eq('id', boardId);
       if (error) throw error;
-      return;
+      return {};
     }
 
     case 'upsert_day': {
@@ -474,20 +577,42 @@ async function executeOutboxOp(
         { onConflict: 'board_id,entry_date' }
       );
       if (error) throw error;
-      return;
+      return {};
     }
 
-    case 'upsert_photo':
-      await upsertSinglePhoto(client, user, boardId, activeRole, op.photo);
-      return;
+    case 'upsert_photo': {
+      const sp = await upsertSinglePhoto(client, user, boardId, activeRole, op.photo);
+      return { syncedPhotoPath: sp };
+    }
 
     case 'delete_photo':
       await deleteCloudItem(client, 'day_photos', op.itemId, op.storagePath);
-      return;
+      return {};
 
     case 'upsert_note': {
-      if (!isUuid(op.note.id)) return;
-      const { error } = await client.from('notes').upsert({
+      if (!isUuid(op.note.id)) return {};
+      const upd = await client
+        .from('notes')
+        .update({
+          entry_date: op.note.entryDate,
+          kind: op.note.kind,
+          title: op.note.title,
+          content: op.note.content,
+          paper_style: op.note.paperStyle,
+          is_private: op.note.isPrivate,
+          unlock_date: op.note.unlockDate || null,
+          pinned: op.note.pinned,
+          updated_at: op.note.updatedAt,
+        })
+        .eq('id', op.note.id)
+        .eq('board_id', boardId)
+        .select('id');
+
+      if (!upd.error && Array.isArray(upd.data) && upd.data.length > 0) {
+        return {};
+      }
+
+      const { error } = await client.from('notes').insert({
         id: op.note.id,
         board_id: boardId,
         author_id: user.id,
@@ -504,16 +629,41 @@ async function executeOutboxOp(
         updated_at: op.note.updatedAt,
       });
       if (error) throw error;
-      return;
+      return {};
     }
 
     case 'delete_note':
       await deleteCloudItem(client, 'notes', op.itemId);
-      return;
+      return {};
 
     case 'upsert_reminder': {
-      if (!isUuid(op.reminder.id)) return;
-      const { error } = await client.from('reminders').upsert({
+      if (!isUuid(op.reminder.id)) return {};
+      const encodedCat = encodeReminderCategoryMeta(
+        op.reminder.category,
+        op.reminder.cancelled,
+        op.reminder.visibility
+      );
+      const upd = await client
+        .from('reminders')
+        .update({
+          entry_date: op.reminder.entryDate,
+          title: op.reminder.title,
+          due_time: op.reminder.dueTime || null,
+          completed: op.reminder.completed,
+          completed_at: op.reminder.completedAt || null,
+          completed_by_role: op.reminder.completedByRole || null,
+          recurrence: op.reminder.recurrence || 'none',
+          category: encodedCat,
+        })
+        .eq('id', op.reminder.id)
+        .eq('board_id', boardId)
+        .select('id');
+
+      if (!upd.error && Array.isArray(upd.data) && upd.data.length > 0) {
+        return {};
+      }
+
+      const { error } = await client.from('reminders').insert({
         id: op.reminder.id,
         board_id: boardId,
         author_id: user.id,
@@ -525,20 +675,42 @@ async function executeOutboxOp(
         completed_at: op.reminder.completedAt || null,
         completed_by_role: op.reminder.completedByRole || null,
         recurrence: op.reminder.recurrence || 'none',
-        category: op.reminder.category,
+        category: encodedCat,
         created_at: op.reminder.createdAt,
       });
       if (error) throw error;
-      return;
+      return {};
     }
 
     case 'delete_reminder':
       await deleteCloudItem(client, 'reminders', op.itemId);
-      return;
+      return {};
 
     case 'upsert_finance': {
-      if (!isUuid(op.finance.id)) return;
-      const { error } = await client.from('finance_entries').upsert({
+      if (!isUuid(op.finance.id)) return {};
+      const encodedMood = encodeFinanceMoodMeta(
+        op.finance.moodTag,
+        op.finance.visibility
+      );
+      const upd = await client
+        .from('finance_entries')
+        .update({
+          entry_date: op.finance.entryDate,
+          type: op.finance.type,
+          amount: op.finance.amount,
+          category: op.finance.category,
+          mood_tag: encodedMood,
+          note: op.finance.note,
+        })
+        .eq('id', op.finance.id)
+        .eq('board_id', boardId)
+        .select('id');
+
+      if (!upd.error && Array.isArray(upd.data) && upd.data.length > 0) {
+        return {};
+      }
+
+      const { error } = await client.from('finance_entries').insert({
         id: op.finance.id,
         board_id: boardId,
         author_id: user.id,
@@ -547,42 +719,118 @@ async function executeOutboxOp(
         type: op.finance.type,
         amount: op.finance.amount,
         category: op.finance.category,
-        mood_tag: op.finance.moodTag,
+        mood_tag: encodedMood,
         note: op.finance.note,
         created_at: op.finance.createdAt,
       });
       if (error) throw error;
-      return;
+      return {};
     }
 
     case 'delete_finance':
       await deleteCloudItem(client, 'finance_entries', op.itemId);
-      return;
+      return {};
 
     case 'upsert_voice': {
-      if (!isUuid(op.voice.id) || !isAllowedAudioDataUrl(op.voice.dataUrl)) return;
-      const { error } = await client.from('voice_memos').upsert({
-        id: op.voice.id,
-        board_id: boardId,
-        author_id: user.id,
-        author_role: op.voice.authorRole || activeRole,
-        entry_date: op.voice.entryDate,
-        title: sanitizeText(op.voice.title, 120),
-        audio_data_url: op.voice.dataUrl,
-        duration_sec: Math.min(45, Math.max(0, op.voice.durationSec)),
-        created_at: op.voice.createdAt,
-      });
-      if (error) throw error;
-      return;
+      if (!isUuid(op.voice.id) || !isAllowedAudioDataUrl(op.voice.dataUrl)) {
+        return {};
+      }
+      const encodedTitle = encodeVoiceTitleWithVisibility(
+        sanitizeText(op.voice.title, 110),
+        op.voice.visibility
+      );
+
+      let audioRef = op.voice.storagePath || op.voice.dataUrl;
+      if (
+        !op.voice.storagePath &&
+        op.voice.dataUrl.startsWith('data:') &&
+        op.voice.dataUrl.length > 1_800_000
+      ) {
+        // Upload large audio files (> ~1.3MB) to private `daily-audio` bucket
+        const parsedAudio = dataUrlToSafeAudioBlob(op.voice.dataUrl);
+        if (parsedAudio) {
+          const audioBucketPath = `${boardId}/${op.voice.entryDate}/${op.voice.id}.${parsedAudio.ext}`;
+          const upAudio = await client.storage
+            .from('daily-audio')
+            .upload(audioBucketPath, parsedAudio.blob, {
+              upsert: true,
+              contentType: parsedAudio.blob.type,
+            });
+          if (!upAudio.error) {
+            audioRef = `storage:daily-audio/${audioBucketPath}`;
+          }
+        }
+      }
+
+      const tryInsertOrUpdateVoice = async (durSec: number) => {
+        const upd = await client
+          .from('voice_memos')
+          .update({
+            entry_date: op.voice.entryDate,
+            title: encodedTitle,
+            audio_data_url: audioRef,
+            duration_sec: durSec,
+          })
+          .eq('id', op.voice.id)
+          .eq('board_id', boardId)
+          .select('id');
+
+        if (!upd.error && Array.isArray(upd.data) && upd.data.length > 0) {
+          return null;
+        }
+
+        const ins = await client.from('voice_memos').insert({
+          id: op.voice.id,
+          board_id: boardId,
+          author_id: user.id,
+          author_role: op.voice.authorRole || activeRole,
+          entry_date: op.voice.entryDate,
+          title: encodedTitle,
+          audio_data_url: audioRef,
+          duration_sec: durSec,
+          created_at: op.voice.createdAt,
+        });
+        return ins.error;
+      };
+
+      const fullDur = Math.min(3600, Math.max(0, Math.round(op.voice.durationSec)));
+      let voiceErr = await tryInsertOrUpdateVoice(fullDur);
+      if (voiceErr && fullDur > 45) {
+        // Graceful fallback if live DB has not yet loosened the legacy `<= 45` check constraint
+        voiceErr = await tryInsertOrUpdateVoice(45);
+      }
+      if (voiceErr) throw voiceErr;
+      return {};
     }
 
     case 'delete_voice':
       await deleteCloudItem(client, 'voice_memos', op.itemId);
-      return;
+      return {};
 
     case 'upsert_track': {
-      if (!isUuid(op.track.id)) return;
-      const { error } = await client.from('music_tracks').upsert({
+      if (!isUuid(op.track.id)) return {};
+      const upd = await client
+        .from('music_tracks')
+        .update({
+          source: op.track.source,
+          url: op.track.url,
+          embed_id: op.track.embedId,
+          is_playlist: op.track.isPlaylist,
+          spotify_kind: op.track.spotifyKind || null,
+          title: op.track.title,
+          artist_or_channel: op.track.artistOrChannel,
+          vibe_tag: op.track.vibeTag,
+          is_favorite: op.track.isFavorite,
+        })
+        .eq('id', op.track.id)
+        .eq('board_id', boardId)
+        .select('id');
+
+      if (!upd.error && Array.isArray(upd.data) && upd.data.length > 0) {
+        return {};
+      }
+
+      const { error } = await client.from('music_tracks').insert({
         id: op.track.id,
         board_id: boardId,
         author_id: user.id,
@@ -599,47 +847,114 @@ async function executeOutboxOp(
         created_at: op.track.createdAt,
       });
       if (error) throw error;
-      return;
+      return {};
     }
 
     case 'delete_track':
       await deleteCloudItem(client, 'music_tracks', op.itemId);
-      return;
+      return {};
   }
 }
 
+export interface FlushOutboxResult {
+  synced: number;
+  remaining: number;
+  syncedPhotoIds: string[];
+  syncedPhotoPaths: Record<string, string>;
+}
+
+const activeFlushByUser = new Map<string, Promise<FlushOutboxResult>>();
+const pendingFollowupUsers = new Set<string>();
+
 /**
- * Granular anti-overwrite flush: sends only queued mutations one-by-one.
- * Keeps failed ops in the account-scoped offline queue for automatic retry on reconnect.
+ * Serialized, race-free Outbox flush:
+ * - Prevents overlapping HTTP flushes from overwriting newer edits with older in-flight requests
+ * - Rehydrates stripped binary media from RAM or IndexedDB right before upload
+ * - Removes only ops whose `queuedAt` matches the version sent, preserving mid-flight keystrokes
  */
 export async function flushOutboxToSupabase(
   client: SupabaseClient,
   user: User,
   boardId: string,
-  activeRole: MemberRole
-): Promise<{ synced: number; remaining: number; syncedPhotoIds: string[] }> {
+  activeRole: MemberRole,
+  liveStore?: CatyStoreData | null
+): Promise<FlushOutboxResult> {
   const userKey = (user.email || user.id).toLowerCase();
-  const ops = loadOutbox(userKey);
-  if (ops.length === 0) return { synced: 0, remaining: 0, syncedPhotoIds: [] };
 
-  const remaining: OutboxOp[] = [];
-  const syncedPhotoIds: string[] = [];
-  let synced = 0;
-
-  for (const op of ops) {
-    try {
-      await executeOutboxOp(client, user, boardId, activeRole, op);
-      synced += 1;
-      if (op.kind === 'upsert_photo') {
-        syncedPhotoIds.push(op.photo.id);
-      }
-    } catch {
-      remaining.push(op);
-    }
+  const existingRun = activeFlushByUser.get(userKey);
+  if (existingRun) {
+    pendingFollowupUsers.add(userKey);
+    return existingRun;
   }
 
-  saveOutbox(remaining, userKey);
-  return { synced, remaining: remaining.length, syncedPhotoIds };
+  const runPass = async (): Promise<FlushOutboxResult> => {
+    let totalSynced = 0;
+    const allSyncedPhotoIds: string[] = [];
+    const allSyncedPhotoPaths: Record<string, string> = {};
+    let lastRemaining = 0;
+
+    do {
+      pendingFollowupUsers.delete(userKey);
+      const rawOps = loadOutbox(userKey);
+      const boardOps = rawOps.filter((op) => !op.boardId || op.boardId === boardId);
+      if (boardOps.length === 0) {
+        lastRemaining = rawOps.length;
+        break;
+      }
+
+      const needsMediaStore = boardOps.some(
+        (op) =>
+          (op.kind === 'upsert_photo' && !op.photo.dataUrl) ||
+          (op.kind === 'upsert_voice' && !op.voice.dataUrl)
+      );
+      const mediaFallbackStore =
+        liveStore || (needsMediaStore ? await loadStore(userKey) : null);
+
+      const completedSentAt = new Map<string, number>();
+
+      for (const slimOp of boardOps) {
+        const sentQueuedAt = slimOp.queuedAt ?? 0;
+        const hydratedOp = rehydrateOutboxOpMedia(slimOp, mediaFallbackStore);
+        try {
+          const res = await executeOutboxOp(
+            client,
+            user,
+            boardId,
+            activeRole,
+            hydratedOp
+          );
+          completedSentAt.set(slimOp.id, sentQueuedAt);
+          totalSynced += 1;
+          if (hydratedOp.kind === 'upsert_photo') {
+            allSyncedPhotoIds.push(hydratedOp.photo.id);
+            if (res.syncedPhotoPath) {
+              allSyncedPhotoPaths[hydratedOp.photo.id] = res.syncedPhotoPath;
+            }
+          }
+        } catch {
+          // Leave failed op untouched in Outbox for retry on reconnect
+        }
+      }
+
+      const afterRemove = removeCompletedOutboxOps(completedSentAt, userKey);
+      lastRemaining = afterRemove.filter(
+        (op) => !op.boardId || op.boardId === boardId
+      ).length;
+    } while (pendingFollowupUsers.has(userKey));
+
+    return {
+      synced: totalSynced,
+      remaining: lastRemaining,
+      syncedPhotoIds: Array.from(new Set(allSyncedPhotoIds)),
+      syncedPhotoPaths: allSyncedPhotoPaths,
+    };
+  };
+
+  const promise = runPass().finally(() => {
+    activeFlushByUser.delete(userKey);
+  });
+  activeFlushByUser.set(userKey, promise);
+  return promise;
 }
 
 export async function syncMemberNicknamesToSupabase(
@@ -932,6 +1247,10 @@ export async function pullStoreFromSupabase(
   for (const row of photoRows) {
     if (pendingDeletedPhotoIds.has(row.id)) continue;
     const localMatch = fallbackStore.photos.find((p) => p.id === row.id);
+    const hasLocalPendingEdit = Boolean(
+      localMatch && pendingUpsertPhotoIds.has(row.id)
+    );
+
     let resolvedUrl = '';
     if (
       typeof row.storage_path === 'string' &&
@@ -949,6 +1268,18 @@ export async function pullStoreFromSupabase(
     if (!resolvedUrl) continue;
 
     const parsedFrame = decodeWashiAndFrame(row.washi_style);
+    const parsedReactions = decodePhotoReactionsWithVisibility(row.reactions);
+
+    if (hasLocalPendingEdit && localMatch) {
+      // Preserve unsynced local caption/washi/frame/reactions/comments so Pull NEVER resets typing!
+      cloudPhotos.push({
+        ...localMatch,
+        dataUrl: localMatch.dataUrl || resolvedUrl,
+        storagePath: localMatch.storagePath || row.storage_path,
+      });
+      continue;
+    }
+
     cloudPhotos.push({
       id: row.id,
       entryDate: row.entry_date,
@@ -961,7 +1292,8 @@ export async function pullStoreFromSupabase(
       rotationDeg: Number(row.rotation_deg ?? -2),
       isCover: Boolean(row.is_cover),
       authorRole: (row.author_role as MemberRole) || 'owner',
-      reactions: Array.isArray(row.reactions) ? row.reactions : [],
+      visibility: parsedReactions.visibility,
+      reactions: parsedReactions.reactions,
       comments: Array.isArray(row.comments) ? row.comments : [],
       createdAt: row.created_at,
     });
@@ -980,20 +1312,26 @@ export async function pullStoreFromSupabase(
   );
   const photos: DayPhoto[] = [...localOnlyPhotos, ...cloudPhotos];
 
-  const cloudNotes: NoteItem[] = (notesRes.data ?? []).map((n) => ({
-    id: n.id,
-    entryDate: n.entry_date,
-    kind: n.kind,
-    title: n.title,
-    content: n.content,
-    paperStyle: n.paper_style,
-    isPrivate: Boolean(n.is_private),
-    unlockDate: n.unlock_date ?? undefined,
-    pinned: Boolean(n.pinned),
-    authorRole: (n.author_role as MemberRole) || 'owner',
-    createdAt: n.created_at,
-    updatedAt: n.updated_at,
-  }));
+  const cloudNotes: NoteItem[] = (notesRes.data ?? []).map((n) => {
+    const localNote = fallbackStore.notes.find((ln) => ln.id === n.id);
+    if (localNote && pendingUpsertNoteIds.has(n.id)) {
+      return localNote;
+    }
+    return {
+      id: n.id,
+      entryDate: n.entry_date,
+      kind: n.kind,
+      title: n.title,
+      content: n.content,
+      paperStyle: n.paper_style,
+      isPrivate: Boolean(n.is_private),
+      unlockDate: n.unlock_date ?? undefined,
+      pinned: Boolean(n.pinned),
+      authorRole: (n.author_role as MemberRole) || 'owner',
+      createdAt: n.created_at,
+      updatedAt: n.updated_at,
+    };
+  });
   const cloudNoteIds = new Set(cloudNotes.map((n) => n.id));
   const notes: NoteItem[] = notesRes.error
     ? fallbackStore.notes
@@ -1004,19 +1342,28 @@ export async function pullStoreFromSupabase(
         ...cloudNotes,
       ];
 
-  const cloudReminders: ReminderItem[] = (remindersRes.data ?? []).map((r) => ({
-    id: r.id,
-    entryDate: r.entry_date,
-    title: r.title,
-    dueTime: r.due_time ?? undefined,
-    completed: Boolean(r.completed),
-    completedAt: r.completed_at ?? undefined,
-    authorRole: (r.author_role as MemberRole) || 'owner',
-    completedByRole: (r.completed_by_role as MemberRole) ?? undefined,
-    recurrence: r.recurrence || 'none',
-    category: r.category,
-    createdAt: r.created_at,
-  }));
+  const cloudReminders: ReminderItem[] = (remindersRes.data ?? []).map((r) => {
+    const localRem = fallbackStore.reminders.find((lr) => lr.id === r.id);
+    if (localRem && pendingUpsertReminderIds.has(r.id)) {
+      return localRem;
+    }
+    const decodedCat = decodeReminderCategoryMeta(r.category);
+    return {
+      id: r.id,
+      entryDate: r.entry_date,
+      title: r.title,
+      dueTime: r.due_time ?? undefined,
+      completed: Boolean(r.completed),
+      cancelled: decodedCat.cancelled,
+      completedAt: r.completed_at ?? undefined,
+      authorRole: (r.author_role as MemberRole) || 'owner',
+      completedByRole: (r.completed_by_role as MemberRole) ?? undefined,
+      recurrence: r.recurrence || 'none',
+      category: decodedCat.category,
+      visibility: decodedCat.visibility,
+      createdAt: r.created_at,
+    };
+  });
   const cloudReminderIds = new Set(cloudReminders.map((r) => r.id));
   const reminders: ReminderItem[] = remindersRes.error
     ? fallbackStore.reminders
@@ -1027,17 +1374,25 @@ export async function pullStoreFromSupabase(
         ),
       ];
 
-  const cloudFinance: FinanceEntry[] = (financeRes.data ?? []).map((f) => ({
-    id: f.id,
-    entryDate: f.entry_date,
-    type: f.type,
-    amount: Number(f.amount),
-    category: f.category,
-    moodTag: f.mood_tag,
-    note: f.note,
-    authorRole: (f.author_role as MemberRole) || 'owner',
-    createdAt: f.created_at,
-  }));
+  const cloudFinance: FinanceEntry[] = (financeRes.data ?? []).map((f) => {
+    const localFin = fallbackStore.finance.find((lf) => lf.id === f.id);
+    if (localFin && pendingUpsertFinanceIds.has(f.id)) {
+      return localFin;
+    }
+    const decodedMood = decodeFinanceMoodMeta(f.mood_tag);
+    return {
+      id: f.id,
+      entryDate: f.entry_date,
+      type: f.type,
+      amount: Number(f.amount),
+      category: f.category,
+      moodTag: decodedMood.moodTag,
+      visibility: decodedMood.visibility,
+      note: f.note,
+      authorRole: (f.author_role as MemberRole) || 'owner',
+      createdAt: f.created_at,
+    };
+  });
   const cloudFinanceIds = new Set(cloudFinance.map((f) => f.id));
   const finance: FinanceEntry[] = financeRes.error
     ? fallbackStore.finance
@@ -1048,15 +1403,90 @@ export async function pullStoreFromSupabase(
         ...cloudFinance,
       ];
 
-  const cloudVoices: VoiceMemo[] = (voicesRes.data ?? []).map((v) => ({
-    id: v.id,
-    entryDate: v.entry_date,
-    title: v.title,
-    dataUrl: v.audio_data_url,
-    durationSec: Number(v.duration_sec ?? 0),
-    authorRole: (v.author_role as MemberRole) || 'owner',
-    createdAt: v.created_at,
-  }));
+  // Resolve any `storage:daily-audio/...` references in voice_memos & Polaroid backside audio
+  const voiceRows = voicesRes.data ?? [];
+  const polaroidAudioPaths = cloudPhotos.flatMap((p) =>
+    (p.comments ?? [])
+      .filter(
+        (c) =>
+          c.id === '__polaroid_back_voice__' &&
+          typeof c.text === 'string' &&
+          c.text.startsWith('storage:daily-audio/')
+      )
+      .map((c) => c.text.slice('storage:daily-audio/'.length))
+  );
+  const audioBucketPaths = Array.from(
+    new Set([
+      ...voiceRows
+        .map((v) =>
+          typeof v.audio_data_url === 'string' &&
+          v.audio_data_url.startsWith('storage:daily-audio/')
+            ? v.audio_data_url.slice('storage:daily-audio/'.length)
+            : null
+        )
+        .filter((p): p is string => Boolean(p)),
+      ...polaroidAudioPaths,
+    ])
+  );
+
+  const signedAudioMap = new Map<string, string>();
+  if (audioBucketPaths.length > 0) {
+    const signedAudios = await client.storage
+      .from('daily-audio')
+      .createSignedUrls(audioBucketPaths, 60 * 60 * 24);
+    for (const item of signedAudios.data ?? []) {
+      if (item.path && item.signedUrl) {
+        signedAudioMap.set(item.path, item.signedUrl);
+      }
+    }
+  }
+
+  for (const photoItem of cloudPhotos) {
+    if (!photoItem.comments?.length) continue;
+    photoItem.comments = photoItem.comments.map((c) => {
+      if (
+        c.id === '__polaroid_back_voice__' &&
+        typeof c.text === 'string' &&
+        c.text.startsWith('storage:daily-audio/')
+      ) {
+        const rel = c.text.slice('storage:daily-audio/'.length);
+        const signed = signedAudioMap.get(rel);
+        if (signed) return { ...c, text: signed };
+      }
+      return c;
+    });
+  }
+
+  const cloudVoices: VoiceMemo[] = [];
+  for (const v of voiceRows) {
+    const localVoice = (fallbackStore.voiceMemos ?? []).find((lv) => lv.id === v.id);
+    if (localVoice && pendingUpsertVoiceIds.has(v.id)) {
+      cloudVoices.push(localVoice);
+      continue;
+    }
+    const decodedVoice = decodeVoiceTitleWithVisibility(v.title);
+    let resolvedAudioUrl = String(v.audio_data_url || '');
+    let audioStoragePath: string | undefined;
+    if (resolvedAudioUrl.startsWith('storage:daily-audio/')) {
+      const bucketRel = resolvedAudioUrl.slice('storage:daily-audio/'.length);
+      audioStoragePath = `storage:daily-audio/${bucketRel}`;
+      resolvedAudioUrl =
+        signedAudioMap.get(bucketRel) || localVoice?.dataUrl || '';
+    }
+    if (!resolvedAudioUrl) continue;
+
+    cloudVoices.push({
+      id: v.id,
+      entryDate: v.entry_date,
+      title: decodedVoice.title,
+      dataUrl: resolvedAudioUrl,
+      storagePath: audioStoragePath,
+      durationSec: Number(v.duration_sec ?? 0),
+      authorRole: (v.author_role as MemberRole) || 'owner',
+      visibility: decodedVoice.visibility,
+      createdAt: v.created_at,
+    });
+  }
   const cloudVoiceIds = new Set(cloudVoices.map((v) => v.id));
   const voiceMemos: VoiceMemo[] = voicesRes.error
     ? fallbackStore.voiceMemos ?? []
@@ -1082,6 +1512,13 @@ export async function pullStoreFromSupabase(
     createdAt: t.created_at,
   }));
 
+  const resolvedActiveDecor = boardRes.data
+    ? Array.isArray(boardRes.data.active_decor)
+      ? boardRes.data.active_decor
+      : fallbackStore.profile.activeDecor
+    : fallbackStore.profile.activeDecor;
+  const syncMeta = extractSharingSyncMetaFromDecor(resolvedActiveDecor);
+
   return {
     version: 3,
     hasSampleData: false,
@@ -1096,9 +1533,7 @@ export async function pullStoreFromSupabase(
           fontStyle: boardRes.data.font_style || 'rounded',
           monthlyBudget: Number(boardRes.data.monthly_budget ?? 8000000),
           savingGoal: boardRes.data.saving_goal || fallbackStore.profile.savingGoal,
-          activeDecor: Array.isArray(boardRes.data.active_decor)
-            ? boardRes.data.active_decor
-            : fallbackStore.profile.activeDecor,
+          activeDecor: resolvedActiveDecor,
           currency: boardRes.data.currency ?? 'VND',
           journalPin: boardRes.data.journal_pin_hash ?? undefined,
         }
@@ -1108,6 +1543,8 @@ export async function pullStoreFromSupabase(
       members: members.length > 0 ? members : fallbackStore.sharing.members,
       pendingInvite,
       activeRole: myMember?.role || fallbackStore.sharing.activeRole,
+      syncScope: syncMeta.syncScope,
+      sharedSince: syncMeta.sharedSince,
     },
     syncedTrack: (boardRes.data?.active_track as MusicTrack | null) ?? null,
     dayEntries: {
@@ -1138,17 +1575,23 @@ export interface RealtimeDeltaEvent {
 
 /**
  * Applies a WebSocket row event directly in memory (<20ms) without re-querying all 10 tables.
- * Returns needsFullPull=true only when signed storage URLs or board membership require a pull.
+ * Ignores stale self-echoes for items that still have unsent local edits in Outbox!
  */
 export function applyRealtimeDelta(
   current: CatyStoreData,
-  evt: RealtimeDeltaEvent
+  evt: RealtimeDeltaEvent,
+  userIdentifier?: string | null
 ): { next: CatyStoreData; needsFullPull: boolean } {
   const { table, eventType, newRow, oldRow } = evt;
   const targetId = String(oldRow?.id || newRow?.id || '');
 
   if (table === 'board_members' || table === 'board_invitations') {
     return { next: current, needsFullPull: true };
+  }
+
+  // Prevent out-of-order Realtime echoes from resetting local in-progress edits!
+  if (targetId && hasPendingOutboxTarget(targetId, userIdentifier)) {
+    return { next: current, needsFullPull: false };
   }
 
   if (eventType === 'DELETE' && targetId) {
@@ -1194,17 +1637,22 @@ export function applyRealtimeDelta(
 
   if ((eventType === 'INSERT' || eventType === 'UPDATE') && newRow) {
     if (table === 'reminders' && typeof newRow.id === 'string') {
+      const decodedCat = decodeReminderCategoryMeta(
+        typeof newRow.category === 'string' ? newRow.category : 'life'
+      );
       const updated: ReminderItem = {
         id: newRow.id,
         entryDate: String(newRow.entry_date || ''),
         title: String(newRow.title || ''),
         dueTime: newRow.due_time ? String(newRow.due_time) : undefined,
         completed: Boolean(newRow.completed),
+        cancelled: decodedCat.cancelled,
         completedAt: newRow.completed_at ? String(newRow.completed_at) : undefined,
-        authorRole: ((newRow.author_role as MemberRole) || 'owner'),
+        authorRole: (newRow.author_role as MemberRole) || 'owner',
         completedByRole: (newRow.completed_by_role as MemberRole) ?? undefined,
         recurrence: (newRow.recurrence as ReminderItem['recurrence']) || 'none',
-        category: (newRow.category as ReminderItem['category']) || 'life',
+        category: decodedCat.category,
+        visibility: decodedCat.visibility,
         createdAt: String(newRow.created_at || new Date().toISOString()),
       };
       const exists = current.reminders.some((r) => r.id === updated.id);
@@ -1247,13 +1695,17 @@ export function applyRealtimeDelta(
     }
 
     if (table === 'finance_entries' && typeof newRow.id === 'string') {
+      const decodedMood = decodeFinanceMoodMeta(
+        typeof newRow.mood_tag === 'string' ? newRow.mood_tag : 'essential'
+      );
       const updated: FinanceEntry = {
         id: newRow.id,
         entryDate: String(newRow.entry_date || ''),
         type: (newRow.type as FinanceEntry['type']) || 'expense',
         amount: Number(newRow.amount ?? 0),
         category: (newRow.category as FinanceEntry['category']) || 'food',
-        moodTag: (newRow.mood_tag as FinanceEntry['moodTag']) || 'essential',
+        moodTag: decodedMood.moodTag,
+        visibility: decodedMood.visibility,
         note: String(newRow.note || ''),
         authorRole: (newRow.author_role as MemberRole) || 'owner',
         createdAt: String(newRow.created_at || new Date().toISOString()),
@@ -1284,6 +1736,7 @@ export function applyRealtimeDelta(
       const parsedFrame = decodeWashiAndFrame(
         typeof newRow.washi_style === 'string' ? newRow.washi_style : undefined
       );
+      const parsedReactions = decodePhotoReactionsWithVisibility(newRow.reactions);
       const updatedPhoto: DayPhoto = {
         id: newRow.id,
         entryDate: String(newRow.entry_date || ''),
@@ -1296,7 +1749,8 @@ export function applyRealtimeDelta(
         rotationDeg: Number(newRow.rotation_deg ?? -2),
         isCover: Boolean(newRow.is_cover),
         authorRole: (newRow.author_role as MemberRole) || 'owner',
-        reactions: Array.isArray(newRow.reactions) ? (newRow.reactions as string[]) : [],
+        visibility: parsedReactions.visibility,
+        reactions: parsedReactions.reactions,
         comments: Array.isArray(newRow.comments)
           ? (newRow.comments as DayPhoto['comments'])
           : [],
