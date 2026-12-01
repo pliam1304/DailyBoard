@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatDisplayDateVi, formatShortDate, shiftDateKey } from '@/lib/date';
 import { HEART_BADGE_META } from '@/lib/sharing';
+import { PuffyWord } from '@/components/decor/ScrapbookDecor';
 import { BottomSheet } from '@/components/ui/Primitives';
 import type { HeartColor, ThemeMode } from '@/types/catyboard';
 
@@ -90,18 +91,21 @@ export function AppTopBar({
   const isToday = selectedDate === todayKey;
 
   const pillSurface = isNight
-    ? 'border-[#322B25] bg-[#1E1A17] text-[#EDE4DA] hover:bg-[#27221E]'
-    : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520] hover:bg-[#F3ECE1]';
+    ? 'border-[#5a4230] bg-[#2c2119] text-[#f4e8d6] hover:bg-[#382a20]'
+    : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619] hover:bg-[#f2e5cf]';
 
   return (
     <>
       {/* === MOBILE CALM 1-ROW TOP BAR (< lg) === */}
-      <header className="mb-3 flex h-[50px] items-center justify-between gap-2 lg:hidden">
-        {/* Left: Board Title + Compact Date Nav */}
+      <header className="mb-3 flex min-h-[50px] items-center justify-between gap-2 lg:hidden">
+        {/* Left: 3D Puffy Board Title + Compact Date Nav */}
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-base font-bold tracking-tight">
-            {boardTitle}
-          </span>
+          <div className="shrink-0">
+            <PuffyWord
+              text={(boardTitle || 'NAME').toUpperCase().slice(0, 7)}
+              size="sm"
+            />
+          </div>
 
           <div
             className={`inline-flex shrink-0 items-center rounded-xl border px-1 py-0.5 text-xs ${pillSurface}`}
@@ -188,7 +192,10 @@ export function AppTopBar({
       {/* === DESKTOP EDITORIAL HEADER (>= lg) === */}
       <header className="mb-5 hidden items-center justify-between gap-3 lg:flex">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-lg font-bold tracking-tight">{boardTitle}</h1>
+          <PuffyWord
+            text={(boardTitle || 'NAME').toUpperCase().slice(0, 12)}
+            size="md"
+          />
 
           <button
             type="button"
@@ -292,11 +299,11 @@ export function AppTopBar({
           <button
             type="button"
             onClick={onOpenWardrobe}
-            title="Tủ đồ soi gương 45° cho mèo"
+            title="Kho đồ của mèo & cửa sổ"
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#B86B4B] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#A35C3E]"
           >
             <Shirt className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Tủ đồ mèo</span>
+            <span>Kho đồ</span>
           </button>
 
           <button
@@ -399,10 +406,10 @@ export function AppTopBar({
               setMoreOpen(false);
               onOpenWardrobe();
             }}
-            className="flex items-center gap-2.5 rounded-xl border border-[#B86B4B]/30 bg-[#B86B4B]/10 p-3 text-left font-semibold text-[#B86B4B]"
+            className="flex items-center gap-2.5 rounded-xl border border-[#B86B4B]/30 bg-[#B86B4B]/15 p-3 text-left font-semibold text-[#B86B4B]"
           >
             <Shirt className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <span>Tủ đồ cho mèo</span>
+            <span>Kho đồ & Cửa sổ</span>
           </button>
 
           <button

@@ -1,19 +1,27 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Check, RotateCcw, Shirt, Shuffle, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, Fish, HelpCircle, Lock, RotateCcw, Shirt, Shuffle, X } from 'lucide-react';
 import { ambientEngine } from '@/lib/audio';
 import {
   CAT_FUR_SWATCHES,
   DEFAULT_CAT_OUTFIT,
   DEFAULT_PARTNER_CAT_OUTFIT,
+  getClosetUnlockState,
+  makeDecorItemKey,
+  makeWardrobeItemKey,
   OUTFIT_PRESETS,
   randomizeCatOutfit,
   WARDROBE_ITEMS,
+  withUnlockedClosetKey,
+  withUpdatedCatOutfit,
   type WardrobeSlotId,
   type WardrobeStyleTag,
 } from '@/lib/catWardrobe';
-import type { CatOutfit, ThemeMode } from '@/types/catyboard';
+import { CAT_DECOR_CATALOG } from '@/lib/search';
+import type { CatDecorId, CatOutfit, ThemeMode } from '@/types/catyboard';
+
+export type ClosetSectionId = WardrobeSlotId | 'window';
 
 interface CatWardrobeModalProps {
   isOpen: boolean;
@@ -23,16 +31,20 @@ interface CatWardrobeModalProps {
   partnerCatName: string;
   outfit1: CatOutfit;
   outfit2: CatOutfit;
+  activeDecor: CatDecorId[];
+  totalEarnedFish: number;
+  initialSection?: ClosetSectionId;
   theme: ThemeMode;
-  onSaveOutfit: (slotIndex: 1 | 2, outfit: CatOutfit) => void;
+  onUpdateActiveDecor: (nextDecor: CatDecorId[]) => void;
 }
 
-const SLOT_TABS: { id: WardrobeSlotId; label: string }[] = [
+const CLOSET_TABS: { id: ClosetSectionId; label: string }[] = [
   { id: 'body', label: 'Áo & Váy' },
   { id: 'head', label: 'Mũ & Tóc' },
   { id: 'face', label: 'Kính & Mặt' },
   { id: 'neck', label: 'Khăn & Cổ' },
   { id: 'prop', label: 'Phụ kiện' },
+  { id: 'window', label: 'Cửa sổ' },
 ];
 
 const STYLE_FILTERS: { id: 'all' | WardrobeStyleTag; label: string }[] = [
@@ -873,15 +885,34 @@ export function CatWardrobeModal({
   partnerCatName,
   outfit1,
   outfit2,
+  activeDecor,
+  totalEarnedFish,
+  initialSection = 'body',
   theme,
-  onSaveOutfit,
+  onUpdateActiveDecor,
 }: CatWardrobeModalProps) {
   const [activeCatSlot, setActiveCatSlot] = useState<1 | 2>(1);
   const [draft1, setDraft1] = useState<CatOutfit>(outfit1);
   const [draft2, setDraft2] = useState<CatOutfit>(outfit2);
-  const [activeSlotTab, setActiveSlotTab] = useState<WardrobeSlotId>('body');
-  const [styleFilter, setStyleFilter] = useState<'all' | WardrobeStyleTag>('all');
-  const [savedPing, setSavedPing] = useState(false);
+  const [activeSection, setActiveSection] =
+    useState<ClosetSectionId>(initialSection);
+  const [styleFilter, setStyleFilter] = useState<'all' | WardrobeStyleTag>(
+    'all'
+  );
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [showEarnTip, setShowEarnTip] = useState(false);
+
+  useEffect(() => {
+    setDraft1(outfit1);
+  }, [outfit1]);
+
+  useEffect(() => {
+    setDraft2(outfit2);
+  }, [outfit2]);
+
+  useEffect(() => {
+    setActiveSection(initialSection);
+  }, [initialSection, isOpen]);
 
   if (!isOpen) return null;
 
@@ -889,60 +920,196 @@ export function CatWardrobeModal({
   const currentOutfit = activeCatSlot === 1 ? draft1 : draft2;
   const activeCatLabel = activeCatSlot === 1 ? catName : partnerCatName;
 
-  const updateCurrent = (next: CatOutfit) => {
-    ambientEngine.playPaperUnfurl();
-    if (activeCatSlot === 1) {
-      setDraft1(next);
-      onSaveOutfit(1, next);
-    } else {
-      setDraft2(next);
-      onSaveOutfit(2, next);
-    }
-    setSavedPing(true);
-    setTimeout(() => setSavedPing(false), 1200);
+  const { unlockedKeys, availableFish } = getClosetUnlockState(
+    { activeDecor },
+    totalEarnedFish
+  );
+
+  const flashFeedback = (msg: string) => {
+    setFeedbackMsg(msg);
+    setTimeout(() => setFeedbackMsg(null), 2200);
   };
 
-  const visibleItems = WARDROBE_ITEMS.filter(
-    (item) =>
-      item.slot === activeSlotTab &&
-      (styleFilter === 'all' || item.id === 'none' || item.styleTag === styleFilter)
-  );
+  const applyOutfit = (next: CatOutfit, baseDecor = activeDecor) => {
+    if (activeCatSlot === 1) {
+      setDraft1(next);
+    } else {
+      setDraft2(next);
+    }
+    const nextDecor = withUpdatedCatOutfit(baseDecor, activeCatSlot, next);
+    onUpdateActiveDecor(nextDecor);
+  };
+
+  const handleSelectWardrobeItem = (
+    slot: WardrobeSlotId,
+    id: string,
+    label: string,
+    costFish: number
+  ) => {
+    const key = makeWardrobeItemKey(slot, id);
+    const isUnlocked = unlockedKeys.has(key);
+
+    if (isUnlocked) {
+      ambientEngine.playPaperUnfurl();
+      applyOutfit({ ...currentOutfit, [slot]: id });
+      flashFeedback('Đã mặc ✓');
+      return;
+    }
+
+    if (availableFish < costFish) {
+      flashFeedback(
+        `Cần thêm ${costFish - availableFish} 🐟 (chụp ảnh +8🐟, check-in +6🐟, xong việc +5🐟)`
+      );
+      return;
+    }
+
+    ambientEngine.playPurrChime();
+    const withUnlocked = withUnlockedClosetKey(activeDecor, key);
+    applyOutfit({ ...currentOutfit, [slot]: id }, withUnlocked);
+    flashFeedback(`Đã đổi "${label}" (-${costFish} 🐟) ✓`);
+  };
+
+  const handleSelectPreset = (preset: (typeof OUTFIT_PRESETS)[number]) => {
+    let missingCost = 0;
+    const missingKeys: string[] = [];
+
+    for (const slot of [
+      'head',
+      'face',
+      'body',
+      'neck',
+      'prop',
+    ] as WardrobeSlotId[]) {
+      const targetId = preset.outfit[slot];
+      const key = makeWardrobeItemKey(slot, targetId);
+      if (!unlockedKeys.has(key)) {
+        const meta = WARDROBE_ITEMS.find(
+          (w) => w.slot === slot && w.id === targetId
+        );
+        if (meta && meta.costFish > 0) {
+          missingCost += meta.costFish;
+          missingKeys.push(key);
+        }
+      }
+    }
+
+    if (missingCost > availableFish) {
+      flashFeedback(
+        `Bộ "${preset.label}" cần thêm ${missingCost - availableFish} 🐟 nữa để mở đủ món`
+      );
+      return;
+    }
+
+    let updatedDecor = activeDecor;
+    for (const k of missingKeys) {
+      updatedDecor = withUnlockedClosetKey(updatedDecor, k);
+    }
+    if (missingCost > 0) {
+      ambientEngine.playPurrChime();
+      flashFeedback(`Đã mở bộ "${preset.label}" (-${missingCost} 🐟) ✓`);
+    } else {
+      ambientEngine.playPaperUnfurl();
+      flashFeedback(`Đã mặc bộ "${preset.label}" ✓`);
+    }
+    applyOutfit(
+      { ...preset.outfit, furHex: currentOutfit.furHex },
+      updatedDecor
+    );
+  };
+
+  const handleToggleOrBuyWindowDecor = (
+    decorId: CatDecorId,
+    label: string,
+    costFish: number
+  ) => {
+    const key = makeDecorItemKey(decorId);
+    const isUnlocked = unlockedKeys.has(key);
+    const isEquipped = activeDecor.includes(decorId);
+
+    if (isUnlocked) {
+      ambientEngine.playPaperUnfurl();
+      const next = isEquipped
+        ? activeDecor.filter((d) => d !== decorId)
+        : [...activeDecor, decorId];
+      onUpdateActiveDecor(next);
+      flashFeedback(isEquipped ? `Đã cất "${label}"` : `Đã bày "${label}" ✓`);
+      return;
+    }
+
+    if (availableFish < costFish) {
+      flashFeedback(
+        `Cần thêm ${costFish - availableFish} 🐟 (chụp ảnh +8🐟, check-in +6🐟, xong việc +5🐟)`
+      );
+      return;
+    }
+
+    ambientEngine.playPurrChime();
+    const withUnlocked = withUnlockedClosetKey(activeDecor, key);
+    const next = withUnlocked.includes(decorId)
+      ? withUnlocked
+      : [...withUnlocked, decorId];
+    onUpdateActiveDecor(next);
+    flashFeedback(`Đã mở & bày "${label}" (-${costFish} 🐟) ✓`);
+  };
+
+  const visibleWardrobeItems =
+    activeSection === 'window'
+      ? []
+      : WARDROBE_ITEMS.filter(
+          (item) =>
+            item.slot === activeSection &&
+            (styleFilter === 'all' ||
+              item.id === 'none' ||
+              item.styleTag === styleFilter)
+        );
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[28px] border shadow-2xl sm:rounded-[26px] ${
+        className={`flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[28px] border-2 shadow-2xl sm:rounded-[26px] ${
           isNight
-            ? 'border-white/10 bg-[#1B1815] text-[#F2EAE0]'
-            : 'border-[#E5DCD0] bg-[#FAF7F2] text-[#2C241E]'
+            ? 'border-[#6f523b] bg-[#261c15] text-[#f4e8d6]'
+            : 'border-[#c89d6d] bg-[#faf3e3] text-[#382619]'
         }`}
       >
         {/* Header */}
         <div
-          className={`flex items-center justify-between gap-2 border-b px-4 py-3 sm:px-5 ${
-            isNight ? 'border-white/10' : 'border-[#EAE2D6]'
+          className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5 ${
+            isNight ? 'border-[#4d392a]' : 'border-[#e0ccb0]'
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#B86B4B] text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#b57a29] text-white shadow-2xs">
               <Shirt className="h-4 w-4" strokeWidth={1.8} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold">Tủ đồ của {activeCatLabel}</h2>
-                {savedPing && (
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#487A58]/15 px-2 py-0.5 text-[10px] font-bold text-[#487A58]">
-                    <Check className="h-3 w-3" /> Đã mặc
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] opacity-65">
-                Góc thử đồ soi gương 45° — phối tự do Nam / Nữ / Unisex
-              </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-extrabold">
+                Kho đồ của {activeCatLabel}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowEarnTip((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full bg-[#3d7c57] px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#316647]"
+              >
+                <Fish className="h-3 w-3" />
+                <span>{availableFish} cá</span>
+                <HelpCircle className="h-3 w-3 opacity-80" />
+              </button>
+              {feedbackMsg && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                    isNight
+                      ? 'bg-[#3b2c20] text-[#ffd98e]'
+                      : 'bg-[#fff5df] text-[#6b481b]'
+                  }`}
+                >
+                  {feedbackMsg}
+                </span>
+              )}
             </div>
           </div>
 
@@ -950,7 +1117,7 @@ export function CatWardrobeModal({
             {isDuo && (
               <div
                 className={`flex rounded-full p-0.5 text-[11px] font-bold ${
-                  isNight ? 'bg-white/8' : 'bg-[#EFE9DF]'
+                  isNight ? 'bg-[#382a20]' : 'bg-[#efe2cc]'
                 }`}
               >
                 <button
@@ -958,8 +1125,8 @@ export function CatWardrobeModal({
                   onClick={() => setActiveCatSlot(1)}
                   className={`rounded-full px-2.5 py-1 transition ${
                     activeCatSlot === 1
-                      ? 'bg-[#B86B4B] text-white shadow-2xs'
-                      : 'opacity-70'
+                      ? 'bg-[#b57a29] text-white shadow-2xs'
+                      : 'opacity-75'
                   }`}
                 >
                   {catName}
@@ -969,8 +1136,8 @@ export function CatWardrobeModal({
                   onClick={() => setActiveCatSlot(2)}
                   className={`rounded-full px-2.5 py-1 transition ${
                     activeCatSlot === 2
-                      ? 'bg-[#487A58] text-white shadow-2xs'
-                      : 'opacity-70'
+                      ? 'bg-[#3d7c57] text-white shadow-2xs'
+                      : 'opacity-75'
                   }`}
                 >
                   {partnerCatName}
@@ -981,9 +1148,11 @@ export function CatWardrobeModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Đóng tủ đồ"
+              aria-label="Đóng kho đồ"
               className={`rounded-full p-1.5 transition ${
-                isNight ? 'bg-white/8 hover:bg-white/15' : 'bg-black/5 hover:bg-black/10'
+                isNight
+                  ? 'bg-[#382a20] hover:bg-[#49372a]'
+                  : 'bg-[#efe2cc] hover:bg-[#e3d1b3]'
               }`}
             >
               <X className="h-4 w-4" strokeWidth={1.8} />
@@ -991,30 +1160,65 @@ export function CatWardrobeModal({
           </div>
         </div>
 
-        {/* Body: 2-Column on Desktop, Stacked on Mobile */}
-        <div className="grid flex-1 grid-cols-1 overflow-y-auto md:grid-cols-12">
-          {/* LEFT STAGE: 45° Back-View Cat Looking Into Standing Mirror */}
+        {/* How to earn fish quick banner */}
+        {showEarnTip && (
           <div
-            className={`flex flex-col justify-between p-4 md:col-span-6 ${
-              isNight ? 'bg-[#151210]' : 'bg-[#F4EDE2]'
+            className={`border-b px-4 py-2 text-[11px] font-semibold ${
+              isNight
+                ? 'border-[#4d392a] bg-[#32251c] text-[#f0dec6]'
+                : 'border-[#e0ccb0] bg-[#f4ead8] text-[#523b28]'
             }`}
           >
-            <div className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-2xl border border-black/8 shadow-xs">
+            🐟 Cá thưởng tự động khi dùng app: Tặng sẵn <strong>+25🐟</strong> •
+            Check-in ngày <strong>+6🐟</strong> • Đăng ảnh <strong>+8🐟</strong>{' '}
+            • Ghi chú / Viên nang / Âm thanh <strong>+6🐟</strong> • Xong việc{' '}
+            <strong>+5🐟</strong> • Chuỗi ngày <strong>+5🐟/ngày</strong>.
+          </div>
+        )}
+
+        {/* Body: 2-Column on Desktop, Stacked on Mobile */}
+        <div className="grid flex-1 grid-cols-1 overflow-y-auto md:grid-cols-12">
+          {/* LEFT STAGE: 45° Back-View Cat Looking Into Standing Mirror + Window Decor Preview */}
+          <div
+            className={`flex flex-col justify-between p-4 md:col-span-6 ${
+              isNight ? 'bg-[#1f1712]' : 'bg-[#f3e8d6]'
+            }`}
+          >
+            <div
+              className={`relative mx-auto w-full max-w-[360px] overflow-hidden rounded-2xl border shadow-xs ${
+                isNight ? 'border-[#5a4230]' : 'border-[#d8c1a0]'
+              }`}
+            >
               <svg
                 viewBox="0 0 360 265"
                 className="block h-auto w-full select-none"
                 role="img"
-                aria-label={`${activeCatLabel} đang soi gương thử đồ`}
+                aria-label={`${activeCatLabel} đang thử đồ`}
               >
                 <defs>
                   <linearGradient id="room-wall" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={isNight ? '#26201B' : '#FAF5EC'} />
-                    <stop offset="100%" stopColor={isNight ? '#1E1915' : '#EFE5D6'} />
+                    <stop
+                      offset="0%"
+                      stopColor={isNight ? '#2c221b' : '#fbf4e6'}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={isNight ? '#211914' : '#efe2cc'}
+                    />
                   </linearGradient>
                   <linearGradient id="mirror-glass" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor={isNight ? '#353C4A' : '#F4F9FD'} />
-                    <stop offset="55%" stopColor={isNight ? '#2A2F3B' : '#E6F0F8'} />
-                    <stop offset="100%" stopColor={isNight ? '#23252E' : '#FBF7F0'} />
+                    <stop
+                      offset="0%"
+                      stopColor={isNight ? '#353c4a' : '#f2f7fc'}
+                    />
+                    <stop
+                      offset="55%"
+                      stopColor={isNight ? '#2a2f3b' : '#e4eef7'}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={isNight ? '#23252e' : '#faf5eb'}
+                    />
                   </linearGradient>
                   <clipPath id="standing-mirror-clip">
                     <path d="M 190 36 C 190 14, 306 14, 306 36 L 306 196 L 190 196 Z" />
@@ -1028,16 +1232,31 @@ export function CatWardrobeModal({
                   y="198"
                   width="360"
                   height="67"
-                  fill={isNight ? '#2D231C' : '#DCC8AE'}
+                  fill={isNight ? '#2d231c' : '#dcc8ae'}
                 />
                 <line
                   x1="0"
                   y1="198"
                   x2="360"
                   y2="198"
-                  stroke={isNight ? '#3F3127' : '#C7AF91'}
+                  stroke={isNight ? '#46362b' : '#c7af91'}
                   strokeWidth="2"
                 />
+
+                {/* Fairy lights preview if unlocked & active */}
+                {activeDecor.includes('fairy-lights') && (
+                  <g>
+                    {[28, 72, 116, 160, 204, 248, 292, 332].map((cx, i) => (
+                      <circle
+                        key={cx}
+                        cx={cx}
+                        cy={i % 2 === 0 ? 10 : 15}
+                        r="4"
+                        fill="#ffe58f"
+                      />
+                    ))}
+                  </g>
+                )}
 
                 {/* Soft Plush Rug Under Cat */}
                 <ellipse
@@ -1045,65 +1264,113 @@ export function CatWardrobeModal({
                   cy="236"
                   rx="82"
                   ry="20"
-                  fill={isNight ? '#40342E' : '#EFE6DA'}
-                  stroke={isNight ? '#57463E' : '#D8C9B6'}
+                  fill={isNight ? '#40342e' : '#efe4d2'}
+                  stroke={isNight ? '#57463e' : '#d5c2a8'}
                   strokeWidth="2"
                 />
 
-                {/* Mini Wall Hanger Decor on Top-Left */}
-                <g transform="translate(26, 36)" opacity="0.75">
-                  <line x1="0" y1="0" x2="54" y2="0" stroke="#9C7A58" strokeWidth="3" strokeLinecap="round" />
-                  <circle cx="8" cy="0" r="3" fill="#7A5B3E" />
-                  <circle cx="46" cy="0" r="3" fill="#7A5B3E" />
-                  <path d="M 27 0 L 27 8 L 16 16 L 38 16 L 27 8" fill="none" stroke="#8C6D4F" strokeWidth="1.6" />
+                {/* Mini Wall Hanger + Active Window Decor Preview */}
+                <g transform="translate(26, 36)" opacity="0.82">
+                  <line
+                    x1="0"
+                    y1="0"
+                    x2="54"
+                    y2="0"
+                    stroke="#9c7a58"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="8" cy="0" r="3" fill="#7a5b3e" />
+                  <circle cx="46" cy="0" r="3" fill="#7a5b3e" />
+                  <path
+                    d="M 27 0 L 27 8 L 16 16 L 38 16 L 27 8"
+                    fill="none"
+                    stroke="#8c6d4f"
+                    strokeWidth="1.6"
+                  />
+                </g>
+
+                {/* Active Room/Window Props Preview on Left Shelf */}
+                <g fontSize="16">
+                  {activeDecor.includes('pothos-vine') && (
+                    <text x="20" y="92">🪴</text>
+                  )}
+                  {activeDecor.includes('cactus') && (
+                    <text x="44" y="92">🌵</text>
+                  )}
+                  {activeDecor.includes('wind-chime') && (
+                    <text x="108" y="34">🎐</text>
+                  )}
+                  {activeDecor.includes('books') && (
+                    <text x="20" y="192">📚</text>
+                  )}
+                  {activeDecor.includes('steaming-mug') && (
+                    <text x="44" y="192">☕</text>
+                  )}
+                  {activeDecor.includes('amber-candle') && (
+                    <text x="326" y="194">🕯️</text>
+                  )}
+                  {activeDecor.includes('moon-lamp') && (
+                    <text x="326" y="168">🌙</text>
+                  )}
                 </g>
 
                 {/* STANDING ARCH MIRROR (Tilted at 45° facing the cat) */}
                 <g transform="skewY(-3) translate(0, 10)">
-                  {/* Mirror Stand Legs */}
-                  <line x1="186" y1="120" x2="176" y2="212" stroke="#785335" strokeWidth="5" strokeLinecap="round" />
-                  <line x1="310" y1="120" x2="320" y2="212" stroke="#785335" strokeWidth="5" strokeLinecap="round" />
+                  <line
+                    x1="186"
+                    y1="120"
+                    x2="176"
+                    y2="212"
+                    stroke="#785335"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="310"
+                    y1="120"
+                    x2="320"
+                    y2="212"
+                    stroke="#785335"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
 
-                  {/* Outer Walnut Frame */}
                   <path
                     d="M 183 36 C 183 7, 313 7, 313 36 L 313 203 L 183 203 Z"
-                    fill="#8C623E"
-                    stroke="#5C3D24"
+                    fill="#8c623e"
+                    stroke="#5c3d24"
                     strokeWidth="2.5"
                   />
 
-                  {/* Mirror Glass Surface */}
                   <path
                     d="M 190 36 C 190 14, 306 14, 306 36 L 306 196 L 190 196 Z"
                     fill="url(#mirror-glass)"
                   />
 
-                  {/* REFLECTED FRONT-VIEW CAT INSIDE THE MIRROR! */}
                   <g clipPath="url(#standing-mirror-clip)">
                     <MirrorFrontCatSvg outfit={currentOutfit} />
-                    {/* Subtle diagonal mirror glass reflection streaks */}
                     <polygon
                       points="194,18 214,18 190,95 190,62"
                       fill="#ffffff"
-                      opacity="0.26"
+                      opacity="0.24"
                     />
                     <polygon
                       points="224,18 233,18 190,132 190,115"
                       fill="#ffffff"
-                      opacity="0.16"
+                      opacity="0.14"
                     />
                   </g>
 
-                  {/* Inner Gold Bezel */}
                   <path
                     d="M 190 36 C 190 14, 306 14, 306 36 L 306 196 L 190 196 Z"
                     fill="none"
-                    stroke="#DFBE82"
+                    stroke="#dfbe82"
                     strokeWidth="1.5"
                   />
                 </g>
 
-                {/* FOREGROUND 45° BACK-VIEW CAT LOOKING INTO THE MIRROR! */}
+                {/* FOREGROUND 45° BACK-VIEW CAT LOOKING INTO THE MIRROR */}
                 <ForegroundBack45CatSvg outfit={currentOutfit} />
               </svg>
             </div>
@@ -1111,7 +1378,7 @@ export function CatWardrobeModal({
             {/* Fur Color & Quick Actions */}
             <div className="mt-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold opacity-75">Màu lông:</span>
+                <span className="text-[11px] font-bold opacity-80">Màu lông:</span>
                 <div className="flex items-center gap-1.5">
                   {CAT_FUR_SWATCHES.map((sw) => {
                     const selected =
@@ -1122,14 +1389,15 @@ export function CatWardrobeModal({
                         key={sw.id}
                         type="button"
                         title={sw.label}
-                        onClick={() =>
-                          updateCurrent({ ...currentOutfit, furHex: sw.hex })
-                        }
+                        onClick={() => {
+                          ambientEngine.playPaperUnfurl();
+                          applyOutfit({ ...currentOutfit, furHex: sw.hex });
+                        }}
                         style={{ backgroundColor: sw.hex }}
                         className={`h-6 w-6 rounded-full border transition ${
                           selected
-                            ? 'scale-110 ring-2 ring-[#B86B4B] ring-offset-1'
-                            : 'border-black/20 opacity-80 hover:opacity-100'
+                            ? 'scale-110 ring-2 ring-[#b57a29] ring-offset-1'
+                            : 'border-black/20 opacity-85 hover:opacity-100'
                         }`}
                       />
                     );
@@ -1140,27 +1408,32 @@ export function CatWardrobeModal({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    updateCurrent(randomizeCatOutfit(currentOutfit.furHex))
-                  }
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#B86B4B] py-2 text-xs font-bold text-white transition hover:bg-[#9F583B]"
+                  onClick={() => {
+                    ambientEngine.playPaperUnfurl();
+                    applyOutfit(
+                      randomizeCatOutfit(currentOutfit.furHex, unlockedKeys)
+                    );
+                    flashFeedback('Đã phối ngẫu nhiên các món đã mở ✓');
+                  }}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#b57a29] py-2 text-xs font-extrabold text-white transition hover:bg-[#99651f]"
                 >
                   <Shuffle className="h-3.5 w-3.5" strokeWidth={1.8} />
                   Phối ngẫu nhiên
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    updateCurrent(
+                  onClick={() => {
+                    ambientEngine.playPaperUnfurl();
+                    applyOutfit(
                       activeCatSlot === 1
                         ? { ...DEFAULT_CAT_OUTFIT }
                         : { ...DEFAULT_PARTNER_CAT_OUTFIT }
-                    )
-                  }
-                  className={`inline-flex items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    );
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold transition ${
                     isNight
-                      ? 'border-white/12 bg-white/5 hover:bg-white/10'
-                      : 'border-[#DED4C6] bg-white hover:bg-[#F5EFE6]'
+                      ? 'border-[#5a4230] bg-[#36281f] text-[#f4e8d6] hover:bg-[#453428]'
+                      : 'border-[#d8c1a0] bg-[#fffaf0] text-[#382619] hover:bg-[#f0e3cd]'
                   }`}
                 >
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -1170,28 +1443,23 @@ export function CatWardrobeModal({
             </div>
           </div>
 
-          {/* RIGHT CLOSET PANEL: Presets, Style Filter & 5 Wardrobe Slots */}
+          {/* RIGHT CLOSET PANEL: Presets, 6 Tabs (5 Outfit Slots + Window Decor) */}
           <div className="flex flex-col p-4 md:col-span-6">
             {/* Curated Outfit Presets */}
             <div className="mb-3">
-              <div className="mb-1.5 text-[11px] font-bold opacity-70">
-                Bộ phối gợi ý nhanh
+              <div className="mb-1.5 text-[11px] font-bold opacity-75">
+                Bộ phối sẵn
               </div>
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 {OUTFIT_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() =>
-                      updateCurrent({
-                        ...preset.outfit,
-                        furHex: currentOutfit.furHex,
-                      })
-                    }
-                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    onClick={() => handleSelectPreset(preset)}
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
                       isNight
-                        ? 'border-white/10 bg-white/5 hover:bg-white/12'
-                        : 'border-[#E4DBD0] bg-white hover:border-[#B86B4B]'
+                        ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc6] hover:border-[#b57a29]'
+                        : 'border-[#d8c1a0] bg-[#fffaf0] text-[#382619] hover:border-[#b57a29]'
                     }`}
                   >
                     {preset.label}
@@ -1200,23 +1468,21 @@ export function CatWardrobeModal({
               </div>
             </div>
 
-            {/* 5 Category Tabs */}
+            {/* 6 Category Tabs (Clothes + Window Sill Decor) */}
             <div
-              className={`mb-2.5 grid grid-cols-5 gap-1 rounded-xl p-1 text-[11px] font-bold ${
-                isNight ? 'bg-white/6' : 'bg-[#EFE9DF]'
+              className={`mb-2.5 grid grid-cols-3 gap-1 rounded-xl p-1 text-[11px] font-bold sm:grid-cols-6 ${
+                isNight ? 'bg-[#36281f]' : 'bg-[#efe2cc]'
               }`}
             >
-              {SLOT_TABS.map((tab) => (
+              {CLOSET_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveSlotTab(tab.id)}
+                  onClick={() => setActiveSection(tab.id)}
                   className={`rounded-lg py-1.5 text-center transition ${
-                    activeSlotTab === tab.id
-                      ? isNight
-                        ? 'bg-[#B86B4B] text-white'
-                        : 'bg-white text-[#2C241E] shadow-2xs'
-                      : 'opacity-70 hover:opacity-100'
+                    activeSection === tab.id
+                      ? 'bg-[#b57a29] text-white shadow-2xs'
+                      : 'opacity-75 hover:opacity-100'
                   }`}
                 >
                   {tab.label}
@@ -1224,60 +1490,153 @@ export function CatWardrobeModal({
               ))}
             </div>
 
-            {/* Gender / Style Filter */}
-            <div className="mb-2.5 flex items-center gap-1">
-              {STYLE_FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setStyleFilter(f.id)}
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                    styleFilter === f.id
-                      ? 'bg-[#2C241E] text-white dark:bg-[#F2EAE0] dark:text-[#1B1815]'
-                      : 'opacity-65 hover:opacity-100'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+            {activeSection !== 'window' ? (
+              <>
+                {/* Gender / Style Filter */}
+                <div className="mb-2.5 flex items-center gap-1">
+                  {STYLE_FILTERS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setStyleFilter(f.id)}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                        styleFilter === f.id
+                          ? 'bg-[#3d7c57] text-white'
+                          : 'opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
 
-            {/* Items Grid */}
-            <div className="grid max-h-[280px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
-              {visibleItems.map((item) => {
-                const isEquipped = currentOutfit[activeSlotTab] === item.id;
-                return (
-                  <button
-                    key={`${item.slot}-${item.id}`}
-                    type="button"
-                    onClick={() =>
-                      updateCurrent({
-                        ...currentOutfit,
-                        [activeSlotTab]: item.id,
-                      })
-                    }
-                    className={`flex flex-col items-start gap-1 rounded-2xl border p-2.5 text-left transition ${
-                      isEquipped
-                        ? 'border-[#B86B4B] bg-[#B86B4B]/10 ring-1 ring-[#B86B4B]'
-                        : isNight
-                          ? 'border-white/8 bg-white/4 hover:bg-white/8'
-                          : 'border-[#E6DED2] bg-white hover:border-[#C9B9A6]'
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between">
-                      <span className="text-base">{item.emoji}</span>
-                      <span
-                        className="h-3 w-3 rounded-full border border-black/15"
-                        style={{ backgroundColor: item.primaryHex }}
-                      />
-                    </div>
-                    <span className="line-clamp-2 text-[11px] font-semibold leading-tight">
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                {/* Wardrobe Items Grid */}
+                <div className="grid max-h-[290px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
+                  {visibleWardrobeItems.map((item) => {
+                    const key = makeWardrobeItemKey(item.slot, item.id);
+                    const isUnlocked = unlockedKeys.has(key);
+                    const isEquipped = currentOutfit[item.slot] === item.id;
+                    const canAfford = availableFish >= item.costFish;
+
+                    return (
+                      <button
+                        key={`${item.slot}-${item.id}`}
+                        type="button"
+                        onClick={() =>
+                          handleSelectWardrobeItem(
+                            item.slot,
+                            item.id,
+                            item.label,
+                            item.costFish
+                          )
+                        }
+                        className={`flex flex-col items-start justify-between gap-1.5 rounded-2xl border p-2.5 text-left transition ${
+                          isEquipped
+                            ? isNight
+                              ? 'border-[#5aa46d] bg-[#243628] ring-1 ring-[#5aa46d]'
+                              : 'border-[#3d7c57] bg-[#eaf6ed] ring-1 ring-[#3d7c57]'
+                            : isUnlocked
+                              ? isNight
+                                ? 'border-[#523d2d] bg-[#32251c] hover:bg-[#3d2d22]'
+                                : 'border-[#dec8a8] bg-[#fffaf0] hover:bg-[#f5ebd8]'
+                              : canAfford
+                                ? isNight
+                                  ? 'border-[#7a5b32] bg-[#2e2319] hover:border-[#b57a29]'
+                                  : 'border-[#dfc298] bg-[#fdf6e7] hover:border-[#b57a29]'
+                                : 'border-current/10 bg-black/5 opacity-60'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between">
+                          <span className="text-base">{item.emoji}</span>
+                          {isEquipped ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#3d7c57] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                              <Check className="h-2.5 w-2.5" /> Đang mặc
+                            </span>
+                          ) : isUnlocked ? (
+                            <span
+                              className="h-3 w-3 rounded-full border border-black/20"
+                              style={{ backgroundColor: item.primaryHex }}
+                            />
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#b57a29] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                              {!canAfford && <Lock className="h-2.5 w-2.5" />}
+                              {item.costFish}🐟
+                            </span>
+                          )}
+                        </div>
+                        <span className="line-clamp-2 text-[11px] font-bold leading-tight">
+                          {item.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              /* WINDOW SILL DECOR SHOP & TOGGLE TAB */
+              <div className="space-y-2">
+                <p className="text-[11px] opacity-80">
+                  Mở khóa và bật nhiều món cùng lúc để trang trí khung cửa sổ
+                  bên ngoài cho mèo:
+                </p>
+                <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto pr-1">
+                  {CAT_DECOR_CATALOG.map((dec) => {
+                    const key = makeDecorItemKey(dec.id);
+                    const isUnlocked = unlockedKeys.has(key);
+                    const isActive = activeDecor.includes(dec.id);
+                    const canAfford = availableFish >= dec.fishCost;
+
+                    return (
+                      <button
+                        key={dec.id}
+                        type="button"
+                        onClick={() =>
+                          handleToggleOrBuyWindowDecor(
+                            dec.id,
+                            dec.label,
+                            dec.fishCost
+                          )
+                        }
+                        className={`flex flex-col items-start justify-between gap-1.5 rounded-2xl border p-3 text-left transition ${
+                          isActive
+                            ? isNight
+                              ? 'border-[#5aa46d] bg-[#243628] ring-1 ring-[#5aa46d]'
+                              : 'border-[#3d7c57] bg-[#eaf6ed] ring-1 ring-[#3d7c57]'
+                            : isUnlocked
+                              ? isNight
+                                ? 'border-[#523d2d] bg-[#32251c] hover:bg-[#3d2d22]'
+                                : 'border-[#dec8a8] bg-[#fffaf0] hover:bg-[#f5ebd8]'
+                              : canAfford
+                                ? isNight
+                                  ? 'border-[#7a5b32] bg-[#2e2319] hover:border-[#b57a29]'
+                                  : 'border-[#dfc298] bg-[#fdf6e7] hover:border-[#b57a29]'
+                                : 'border-current/10 bg-black/5 opacity-60'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between">
+                          <span className="text-lg">{dec.emoji}</span>
+                          {isActive ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#3d7c57] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                              <Check className="h-2.5 w-2.5" /> Đang bày
+                            </span>
+                          ) : isUnlocked ? (
+                            <span className="rounded-full bg-black/10 px-2 py-0.5 text-[10px] font-bold">
+                              Đã mở
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#b57a29] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                              {!canAfford && <Lock className="h-2.5 w-2.5" />}
+                              {dec.fishCost}🐟
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs font-bold">{dec.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

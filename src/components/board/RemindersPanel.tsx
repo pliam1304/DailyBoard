@@ -198,8 +198,8 @@ export function RemindersPanel({
         onSubmit={handleAdd}
         className={`stationery-card rounded-2xl border p-4 ${
           isNight
-            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+            ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+            : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
         }`}
       >
         <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -226,8 +226,8 @@ export function RemindersPanel({
             placeholder="Thêm lời nhắc (vd: Học chung, Uống nước, Gửi mail...)"
             className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none transition ${
               isNight
-                ? 'border-[#383028] bg-[#25201B] text-[#F2ECE4] placeholder:text-[#8E8377] focus:border-[#B86B4B]'
-                : 'border-[#E2D7C7] bg-white text-[#2C2520] placeholder:text-[#9A8E82] focus:border-[#B86B4B]'
+                ? 'border-[#5a4230] bg-[#221913] text-[#f4e8d6] placeholder:text-[#a8927c] focus:border-[#B86B4B]'
+                : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619] placeholder:text-[#8f755e] focus:border-[#B86B4B]'
             }`}
           />
           <input
@@ -236,8 +236,8 @@ export function RemindersPanel({
             onChange={(e) => setDueTime(e.target.value)}
             className={`rounded-xl border px-2.5 py-2 text-xs outline-none transition ${
               isNight
-                ? 'border-[#383028] bg-[#25201B] text-[#F2ECE4] focus:border-[#B86B4B]'
-                : 'border-[#E2D7C7] bg-white text-[#2C2520] focus:border-[#B86B4B]'
+                ? 'border-[#5a4230] bg-[#221913] text-[#f4e8d6] focus:border-[#B86B4B]'
+                : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619] focus:border-[#B86B4B]'
             }`}
           />
           <button
@@ -259,8 +259,8 @@ export function RemindersPanel({
                   category === cat
                     ? `${CAT_BADGES[cat].cls} shadow-2xs`
                     : isNight
-                      ? 'bg-[#26211D] text-[#CFC4B8] hover:bg-[#302A24]'
-                      : 'bg-[#F3ECE1] text-[#5C5045] hover:bg-[#E9DFD0]'
+                      ? 'bg-[#36281f] text-[#dfd0bc] hover:bg-[#443328]'
+                      : 'bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
                 }`}
               >
                 {CAT_BADGES[cat].label}
@@ -273,8 +273,8 @@ export function RemindersPanel({
             onChange={(e) => setRecurrence(e.target.value as RecurrenceType)}
             className={`rounded-xl border px-2.5 py-1 text-[11px] font-medium outline-none ${
               isNight
-                ? 'border-[#383028] bg-[#25201B] text-[#EDE3D8]'
-                : 'border-[#E2D7C7] bg-white text-[#2C2520]'
+                ? 'border-[#5a4230] bg-[#221913] text-[#f4e8d6]'
+                : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619]'
             }`}
           >
             <option value="none">Một lần</option>
@@ -289,8 +289,8 @@ export function RemindersPanel({
         <div
           className={`stationery-card rounded-2xl border p-4 ${
             isNight
-              ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-              : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+              ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+              : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
           }`}
         >
           <div className="mb-2.5 flex items-center justify-between">
@@ -337,7 +337,7 @@ export function RemindersPanel({
                         className={`w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none ${
                           isNight
                             ? 'border-[#3A322B] bg-[#1B1714] text-[#F2ECE4]'
-                            : 'border-[#DFD4C3] bg-white text-[#2C2520]'
+                            : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619]'
                         }`}
                       />
 
@@ -349,7 +349,7 @@ export function RemindersPanel({
                           className={`rounded-lg border px-2 py-1 text-xs outline-none ${
                             isNight
                               ? 'border-[#3A322B] bg-[#1B1714] text-[#F2ECE4]'
-                              : 'border-[#DFD4C3] bg-white text-[#2C2520]'
+                              : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619]'
                           }`}
                         />
                         {editDueTime && (
@@ -369,7 +369,7 @@ export function RemindersPanel({
                           className={`rounded-lg border px-2 py-1 text-[11px] outline-none ${
                             isNight
                               ? 'border-[#3A322B] bg-[#1B1714] text-[#F2ECE4]'
-                              : 'border-[#DFD4C3] bg-white text-[#2C2520]'
+                              : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619]'
                           }`}
                         >
                           {(Object.keys(CAT_BADGES) as ReminderCategory[]).map(
@@ -388,7 +388,7 @@ export function RemindersPanel({
                           className={`rounded-lg border px-2 py-1 text-[11px] outline-none ${
                             isNight
                               ? 'border-[#3A322B] bg-[#1B1714] text-[#F2ECE4]'
-                              : 'border-[#DFD4C3] bg-white text-[#2C2520]'
+                              : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619]'
                           }`}
                         >
                           <option value="none">Một lần</option>
@@ -426,8 +426,8 @@ export function RemindersPanel({
                     onPointerCancel={clearLongPressTimer}
                     className={`rounded-xl border p-2.5 select-none transition ${
                       isNight
-                        ? 'border-[#342D27] bg-[#25201B]'
-                        : 'border-[#EAE0D2] bg-white'
+                        ? 'border-[#5a4230] bg-[#36281f]'
+                        : 'border-[#dfc8a8] bg-[#f4ead8]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -573,8 +573,8 @@ export function RemindersPanel({
           <div
             className={`stationery-card rounded-2xl border p-4 ${
               isNight
-                ? 'border-[#2E3D32] bg-[#19201B] text-[#E6F0E8]'
-                : 'border-[#CFE0D3] bg-[#F4F9F5] text-[#233D2B]'
+                ? 'border-[#3b5241] bg-[#232b24] text-[#e8f2ea]'
+                : 'border-[#bdd6c2] bg-[#eef5ef] text-[#233d2b]'
             }`}
           >
             <div className="mb-2.5 flex items-center justify-between">
@@ -594,8 +594,8 @@ export function RemindersPanel({
                     key={item.id}
                     className={`flex items-start justify-between gap-2 rounded-xl border p-2.5 ${
                       isNight
-                        ? 'border-[#304235] bg-[#212B23]'
-                        : 'border-[#D5E6D9] bg-white/90'
+                        ? 'border-[#3f5946] bg-[#2b362d]'
+                        : 'border-[#c5ddca] bg-[#f7fbf7]'
                     }`}
                   >
                     <button

@@ -51,8 +51,13 @@ export type CatDecorId =
   | 'steaming-mug'
   | 'cozy-beanie'
   | 'books'
+  | 'pothos-vine'
+  | 'amber-candle'
+  | 'wind-chime'
+  | 'moon-lamp'
   | `outfit1:${string}`
   | `outfit2:${string}`
+  | `unlocked:${string}`
   | `shared_since:${string}`
   | `sync_scope:${string}`;
 export type RecurrenceType = 'none' | 'daily' | 'weekly';

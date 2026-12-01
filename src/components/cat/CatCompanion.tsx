@@ -6,11 +6,11 @@ import { ambientEngine } from '@/lib/audio';
 import {
   DEFAULT_CAT_OUTFIT,
   DEFAULT_PARTNER_CAT_OUTFIT,
+  getClosetUnlockState,
   getWardrobeItem,
 } from '@/lib/catWardrobe';
 import { toLocalDateKey } from '@/lib/date';
 import { getDailyCatFortune } from '@/lib/prompts';
-import { CAT_DECOR_CATALOG } from '@/lib/search';
 import {
   getMemberHeart,
   getMemberNickname,
@@ -50,8 +50,7 @@ interface CatCompanionProps {
   activeDecor?: CatDecorId[];
   outfit1?: CatOutfit;
   outfit2?: CatOutfit;
-  onOpenWardrobe?: () => void;
-  onToggleDecor?: (decorId: CatDecorId) => void;
+  onOpenWardrobe?: (initialSection?: 'body' | 'window') => void;
   sharing?: BoardSharingState;
   partnerOnline?: boolean;
   onSendHeartPing?: () => void;
@@ -519,7 +518,6 @@ export function CatCompanion({
   outfit1 = DEFAULT_CAT_OUTFIT,
   outfit2 = DEFAULT_PARTNER_CAT_OUTFIT,
   onOpenWardrobe,
-  onToggleDecor,
   sharing,
   partnerOnline = false,
   onSendHeartPing,
@@ -531,13 +529,13 @@ export function CatCompanion({
 }: CatCompanionProps) {
   const [hearts, setHearts] = useState<number[]>([]);
   const [bubble, setBubble] = useState<string | null>(null);
-  const [decorOpen, setDecorOpen] = useState(false);
   const [fortuneOpen, setFortuneOpen] = useState(false);
   const [fortuneOpenedToday, setFortuneOpenedToday] = useState(false);
   const [isSunsetHour, setIsSunsetHour] = useState(false);
 
   const dateKey = entryDate || toLocalDateKey();
   const dailyFortune = getDailyCatFortune(dateKey);
+  const { availableFish } = getClosetUnlockState({ activeDecor }, fishPoints);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -576,7 +574,7 @@ export function CatCompanion({
     const messages = isDuo
       ? [
           `${catName} & ${partnerCatName}: Chúc ${ownerNick} và ${partnerNick} một ngày thật êm ♡`,
-          `${catName}: Ghé tủ đồ chọn áo đôi cho tụi mình nha!`,
+          `${catName}: Ghé kho đồ chọn áo đôi cho tụi mình nha!`,
           `${partnerCatName}: Gừ gừ... ngồi nghe nhạc chung nào~`,
         ]
       : [
@@ -584,20 +582,30 @@ export function CatCompanion({
           `${catName}: Bóc mẩu giấy hôm nay chưa nè?`,
           completedCount > 0
             ? `${catName}: Đã xong ${completedCount} việc rồi, giỏi quá!`
-            : `${catName}: Ghé tủ đồ thử mũ mới cho mình nhé~`,
+            : `${catName}: Ghé kho đồ thử mũ mới cho mình nhé~`,
         ];
     setBubble(messages[Math.floor(Math.random() * messages.length)]);
     setTimeout(() => setBubble(null), 3200);
   };
 
-  /* Sleek Mobile Compact Mode: calm horizontal Warm Stationery card */
+  const hasWindowProps =
+    Boolean(deskTreat) ||
+    activeDecor.includes('cactus') ||
+    activeDecor.includes('steaming-mug') ||
+    activeDecor.includes('books') ||
+    activeDecor.includes('pothos-vine') ||
+    activeDecor.includes('amber-candle') ||
+    activeDecor.includes('wind-chime') ||
+    activeDecor.includes('moon-lamp');
+
+  /* Sleek Mobile Compact Mode */
   if (compact) {
     return (
       <div
         className={`stationery-card relative overflow-hidden rounded-2xl border p-3 transition-colors ${
           isNight
-            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+            ? 'border-[#614835] bg-[#2c2119]/95 text-[#f4e8d6]'
+            : 'border-[#c89d6d] bg-[#fbf5e9] text-[#382619]'
         }`}
       >
         <div className="flex items-center justify-between gap-2.5">
@@ -608,16 +616,16 @@ export function CatCompanion({
               title={`Chạm để vuốt ve ${catName}`}
               className={`group relative flex shrink-0 items-end justify-center overflow-hidden rounded-xl border px-2 pt-1.5 transition ${
                 isNight
-                  ? 'border-[#352E28] bg-gradient-to-b from-[#1e2638] to-[#2d2633]'
+                  ? 'border-[#5a4230] bg-gradient-to-b from-[#1a2338] to-[#342c3b]'
                   : weather === 'rainy'
-                    ? 'border-[#c8dae6] bg-gradient-to-b from-[#bfd5e6] to-[#edf3f7]'
-                    : 'border-[#dde6ee] bg-gradient-to-b from-[#b9dcf4] via-[#dff0fb] to-[#f8f3ea]'
+                    ? 'border-[#b9cfdf] bg-gradient-to-b from-[#bfd5e6] to-[#edf3f7]'
+                    : 'border-[#bdd9eb] bg-gradient-to-b from-[#98ccf0] via-[#d7ecfa] to-[#f7efe0]'
               }`}
             >
               {hearts.map((h) => (
                 <span
                   key={h}
-                  className="pointer-events-none absolute top-0.5 right-1 animate-bounce text-xs text-[#d66879]"
+                  className="pointer-events-none absolute top-0.5 right-1 animate-bounce text-xs text-[#ef7b8d]"
                 >
                   ♡
                 </span>
@@ -652,19 +660,19 @@ export function CatCompanion({
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-sm font-bold">
+                <span className="truncate text-sm font-extrabold">
                   {isDuo ? `${catName} & ${partnerCatName}` : catName}
                 </span>
                 {isDuo && partnerOnline && (
                   <span
                     title="Đang online cùng nhau"
-                    className="h-2 w-2 shrink-0 rounded-full bg-[#487A58]"
+                    className="h-2 w-2 shrink-0 rounded-full bg-[#3d7c57]"
                   />
                 )}
               </div>
               <p
                 className={`truncate text-xs ${
-                  isNight ? 'text-[#A89F93]' : 'text-[#786E65]'
+                  isNight ? 'text-[#cdb9a2]' : 'text-[#6b5340]'
                 }`}
               >
                 {bubble ||
@@ -682,24 +690,24 @@ export function CatCompanion({
               title={`Lời nhắn hôm nay từ ${catName}`}
               className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition ${
                 isNight
-                  ? 'border-[#383028] bg-[#26211D] text-[#E6D5C3]'
-                  : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#6E5D4F]'
+                  ? 'border-[#5a4230] bg-[#36281f] text-[#f4e8d6]'
+                  : 'border-[#dfc8a8] bg-[#f4ead8] text-[#553e2c]'
               }`}
             >
-              <MailOpen className="h-4 w-4" strokeWidth={1.75} />
+              <MailOpen className="h-4 w-4 text-[#b57a29]" strokeWidth={1.75} />
               {!fortuneOpenedToday && (
-                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#B86B4B]" />
+                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#b57a29]" />
               )}
             </button>
 
             {onOpenWardrobe && (
               <button
                 type="button"
-                onClick={onOpenWardrobe}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#B86B4B] px-3 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#A35C3E]"
+                onClick={() => onOpenWardrobe('body')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#b57a29] px-3 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#99651f]"
               >
                 <Shirt className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Tủ đồ</span>
+                <span>Kho đồ • {availableFish}🐟</span>
               </button>
             )}
           </div>
@@ -710,12 +718,14 @@ export function CatCompanion({
             onClick={() => setFortuneOpen(false)}
             className={`mt-2.5 cursor-pointer rounded-xl border border-dashed p-2.5 text-xs ${
               isNight
-                ? 'border-[#453B31] bg-[#25201B] text-[#EDE3D8]'
-                : 'border-[#D9CCBA] bg-[#FAF6EE] text-[#3A312A]'
+                ? 'border-[#7c5d43] bg-[#36281f] text-[#f5e9d7]'
+                : 'border-[#c89d6d] bg-[#fffaf0] text-[#382619]'
             }`}
           >
-            <p className="font-semibold leading-relaxed">“{dailyFortune.quote}”</p>
-            <p className="mt-0.5 text-[11px] opacity-75">{dailyFortune.microHint}</p>
+            <p className="font-bold leading-relaxed">“{dailyFortune.quote}”</p>
+            <p className="mt-0.5 text-[11px] opacity-80">
+              {dailyFortune.microHint}
+            </p>
           </div>
         )}
       </div>
@@ -724,22 +734,22 @@ export function CatCompanion({
 
   return (
     <div
-      className={`stationery-card relative overflow-hidden rounded-2xl border p-4 transition-all ${
+      className={`stationery-card relative overflow-hidden rounded-3xl border p-4 transition-all ${
         isNight
-          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+          ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
+          : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
       }`}
     >
       {/* Window backdrop behind the cat(s) */}
       <div
         className={`relative overflow-hidden rounded-2xl border p-3 transition-colors ${
           isNight
-            ? 'border-[#352E28] bg-gradient-to-b from-[#1a2234] via-[#253047] to-[#342e3b]'
+            ? 'border-[#5a4230] bg-gradient-to-b from-[#1a2338] via-[#26324d] to-[#3a3242]'
             : weather === 'rainy'
-              ? 'border-[#c5d7e5] bg-gradient-to-b from-[#abc3d8] via-[#cfe1ee] to-[#edf3f6]'
+              ? 'border-[#b9cfdf] bg-gradient-to-b from-[#a8c2d8] via-[#cbe0ee] to-[#e9f1f5]'
               : isSunsetHour
-                ? 'border-[#e5c2a3] bg-gradient-to-b from-[#e89f7b] via-[#f5cba4] to-[#faf0e1]'
-                : 'border-[#cadeed] bg-gradient-to-b from-[#98ccf0] via-[#cee9fa] to-[#f7f2e8]'
+                ? 'border-[#e3b996] bg-gradient-to-b from-[#e89973] via-[#f5c79c] to-[#f8ebd7]'
+                : 'border-[#bdd9eb] bg-gradient-to-b from-[#89c4ee] via-[#c6e6fa] to-[#f4efe4]'
         }`}
       >
         <div className="pointer-events-none absolute inset-0 rounded-2xl border-[3px] border-white/25" />
@@ -751,7 +761,7 @@ export function CatCompanion({
             {[0, 1, 2, 3, 4, 5, 6].map((dot) => (
               <span
                 key={dot}
-                className="h-2 w-2 rounded-full bg-[#ffe691] shadow-[0_0_8px_rgba(255,224,112,0.9)]"
+                className="h-2.5 w-2.5 rounded-full bg-[#ffe691] shadow-[0_0_10px_rgba(255,224,112,0.95)]"
                 style={{
                   transform: `translateY(${dot % 2 === 0 ? 2 : 6}px)`,
                 }}
@@ -760,18 +770,24 @@ export function CatCompanion({
           </div>
         )}
 
+        {/* Wind chime / Hanging pothos on top-left */}
+        <div className="pointer-events-none absolute left-3 top-2 z-20 flex items-center gap-1 text-sm">
+          {activeDecor.includes('pothos-vine') && <span>🪴</span>}
+          {activeDecor.includes('wind-chime') && <span>🎐</span>}
+        </div>
+
         {isNight || weather === 'starry' ? (
           <>
-            <div className="absolute right-4 top-3 h-6 w-6 rounded-full bg-[#ffe89e] shadow-[0_0_16px_rgba(255,232,158,0.8)]" />
+            <div className="absolute right-4 top-3 h-7 w-7 rounded-full bg-[#ffe89e] shadow-[0_0_18px_rgba(255,232,158,0.85)]" />
             <div className="absolute left-6 top-4 h-1.5 w-1.5 rounded-full bg-white/90" />
             <div className="absolute left-14 top-8 h-1 w-1 rounded-full bg-white/75" />
             <div className="absolute right-16 top-6 h-1.5 w-1.5 rounded-full bg-white/80" />
           </>
         ) : (
           <>
-            <div className="absolute right-4 top-3 h-7 w-7 rounded-full bg-[#fff1a8] shadow-[0_0_18px_rgba(255,235,140,0.75)]" />
-            <div className="absolute left-4 top-4 h-3.5 w-11 rounded-full bg-white/70 blur-[0.5px]" />
-            <div className="absolute left-10 top-6 h-2.5 w-9 rounded-full bg-white/60" />
+            <div className="absolute right-4 top-3 h-8 w-8 rounded-full bg-[#fff1a8] shadow-[0_0_20px_rgba(255,235,140,0.8)]" />
+            <div className="absolute left-4 top-4 h-4 w-12 rounded-full bg-white/70 blur-[0.5px]" />
+            <div className="absolute left-10 top-6 h-3 w-10 rounded-full bg-white/60" />
           </>
         )}
 
@@ -844,13 +860,15 @@ export function CatCompanion({
             </button>
           </div>
 
-          {/* Sill Props + Wardrobe CTA + Status badge */}
+          {/* Sill Props + Kho đồ CTA + Status badge */}
           <div className="flex flex-col items-end gap-1.5 pb-1">
-            {(deskTreat ||
-              activeDecor.includes('cactus') ||
-              activeDecor.includes('steaming-mug') ||
-              activeDecor.includes('books')) && (
-              <div className="flex items-center gap-1 rounded-full bg-white/85 px-2.5 py-0.5 text-sm shadow-2xs">
+            {hasWindowProps && (
+              <button
+                type="button"
+                onClick={() => onOpenWardrobe?.('window')}
+                title="Mở góc cửa sổ trong Kho đồ"
+                className="flex items-center gap-1 rounded-full bg-[#fffaf0]/90 px-2.5 py-0.5 text-sm shadow-2xs transition hover:scale-105"
+              >
                 {deskTreat && (
                   <span
                     title={
@@ -872,27 +890,33 @@ export function CatCompanion({
                 {activeDecor.includes('books') && (
                   <span title="Chồng sách lofi">📚</span>
                 )}
-              </div>
+                {activeDecor.includes('amber-candle') && (
+                  <span title="Nến thơm hổ phách">🕯️</span>
+                )}
+                {activeDecor.includes('moon-lamp') && (
+                  <span title="Đèn ngủ mặt trăng">🌙</span>
+                )}
+              </button>
             )}
 
             {isDuo && partnerOnline && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#487A58] px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-2xs">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#b0f5c6]" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#2f6e44] px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                <span className="h-2 w-2 rounded-full bg-[#8cf0a8]" />
                 Đang online cùng nhau
               </span>
             )}
 
             {isPlayingMusic && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#4A6FA5] px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-2xs">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#3a75a8] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
                 <Music className="h-3 w-3" strokeWidth={1.75} /> Đang nghe nhạc
               </span>
             )}
 
-            <div className="rounded-xl border border-[#E6DDD0] bg-[#FCF9F4]/95 px-2.5 py-1.5 text-right text-xs text-[#2C2520] shadow-2xs">
-              <div className="font-bold">
+            <div className="rounded-xl border border-[#dfcba9] bg-[#fffaf0] px-2.5 py-1.5 text-right text-xs text-[#382619] shadow-xs">
+              <div className="font-extrabold">
                 {isDuo ? `${catName} & ${partnerCatName}` : catName}
               </div>
-              <div className="text-[10px] font-medium text-[#786E65]">
+              <div className="text-[10px] font-medium text-[#6b5340]">
                 {isDuo
                   ? `${HEART_BADGE_META[ownerHeart].emoji} ${ownerNick} • ${HEART_BADGE_META[partnerHeart].emoji} ${partnerNick}`
                   : totalCount > 0
@@ -905,17 +929,18 @@ export function CatCompanion({
               {onOpenWardrobe && (
                 <button
                   type="button"
-                  onClick={onOpenWardrobe}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#B86B4B] px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs transition hover:bg-[#A35C3E]"
+                  onClick={() => onOpenWardrobe('body')}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#b57a29] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#99651f]"
                 >
-                  <Shirt className="h-3 w-3" strokeWidth={1.75} /> Tủ đồ
+                  <Shirt className="h-3 w-3" strokeWidth={1.75} /> Kho đồ •{' '}
+                  {availableFish}🐟
                 </button>
               )}
               {isDuo && onSendHeartPing && (
                 <button
                   type="button"
                   onClick={onSendHeartPing}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#C45B6D] px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs transition hover:bg-[#AD4C5D]"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#c45b6d] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#ad4c5d]"
                 >
                   <Heart className="h-3 w-3" strokeWidth={1.75} /> Gửi ♡
                 </button>
@@ -927,10 +952,10 @@ export function CatCompanion({
 
       {bubble && (
         <div
-          className={`mt-2.5 rounded-xl border px-3 py-1.5 text-xs font-medium ${
+          className={`mt-2.5 rounded-2xl border px-3 py-1.5 text-xs font-semibold ${
             isNight
-              ? 'border-[#383028] bg-[#25201B] text-[#EFE6DC]'
-              : 'border-[#E6DDD0] bg-[#FAF6EE] text-[#3A312A]'
+              ? 'border-[#5a4230] bg-[#36281f] text-[#f4e8d6]'
+              : 'border-[#dfc8a6] bg-[#fffaf0] text-[#382619]'
           }`}
         >
           {bubble}
@@ -943,19 +968,17 @@ export function CatCompanion({
           <button
             type="button"
             onClick={handleOpenFortune}
-            className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+            className={`flex w-full items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left text-xs font-bold transition ${
               !fortuneOpenedToday
-                ? isNight
-                  ? 'border-[#5C4435] bg-[#2B211A] text-[#F2DFCE] hover:bg-[#33271E]'
-                  : 'border-[#DFC4AA] bg-[#FAF1E6] text-[#5C3D28] hover:bg-[#F5E7D6]'
+                ? 'border-[#d6a360] bg-[#fff5df] text-[#5b3b18] shadow-2xs hover:bg-[#fdedca]'
                 : isNight
-                  ? 'border-[#332C26] bg-[#241F1B] text-[#CFC4B8]'
-                  : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#5E5349]'
+                  ? 'border-[#5a4230] bg-[#36281f] text-[#e7d6c1]'
+                  : 'border-[#e4d2b6] bg-[#f7efe0] text-[#553e2c]'
             }`}
           >
             <span className="inline-flex items-center gap-1.5 truncate">
               <MailOpen
-                className="h-3.5 w-3.5 shrink-0 text-[#B86B4B]"
+                className="h-3.5 w-3.5 shrink-0 text-[#b57a29]"
                 strokeWidth={1.75}
               />
               <span>
@@ -965,7 +988,7 @@ export function CatCompanion({
               </span>
             </span>
             {!fortuneOpenedToday && (
-              <span className="shrink-0 rounded-full bg-[#B86B4B] px-2 py-0.5 text-[10px] font-semibold text-white">
+              <span className="shrink-0 rounded-full bg-[#b57a29] px-2 py-0.5 text-[10px] font-extrabold text-white">
                 Mới
               </span>
             )}
@@ -973,20 +996,20 @@ export function CatCompanion({
         ) : (
           <div
             onClick={() => setFortuneOpen(false)}
-            className={`cursor-pointer rounded-xl border border-dashed p-3 text-xs transition ${
+            className={`cursor-pointer rounded-2xl border-2 border-dashed p-3 text-xs transition ${
               isNight
-                ? 'border-[#4A3E33] bg-[#25201B] text-[#F2E8DC]'
-                : 'border-[#D5C5B0] bg-[#FAF6EE] text-[#2C2520]'
+                ? 'border-[#7c5d43] bg-[#36281f] text-[#f5e9d7]'
+                : 'border-[#c89d6d] bg-[#fffaf0] text-[#382619]'
             }`}
           >
-            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-[#B86B4B]">
+            <div className="flex items-center justify-between text-[10px] font-extrabold uppercase text-[#b57a29]">
               <span>{catName} nhắn hôm nay</span>
               <span className="opacity-65">Đóng</span>
             </div>
-            <p className="mt-1 font-semibold leading-relaxed">
+            <p className="mt-1 font-bold leading-relaxed">
               “{dailyFortune.quote}”
             </p>
-            <p className="mt-1 text-[11px] opacity-75">
+            <p className="mt-1 text-[11px] opacity-80">
               {dailyFortune.microHint}
             </p>
           </div>
@@ -1000,12 +1023,12 @@ export function CatCompanion({
               key={m}
               type="button"
               onClick={() => onChangeMood(m)}
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full border px-2.5 py-1 text-xs font-bold transition ${
                 mood === m
-                  ? 'border-[#B86B4B] bg-[#B86B4B] text-white'
+                  ? `${MOOD_META[m].badgeBg} border-transparent shadow-2xs`
                   : isNight
-                    ? 'border-[#342D27] bg-[#25201B] text-[#D8CEC2] hover:bg-[#2E2822]'
-                    : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#52473E] hover:bg-[#ECE3D5]'
+                    ? 'border-[#5a4332] bg-[#3b2d22] text-[#f0e3d0] hover:bg-[#49372a]'
+                    : 'border-[#e2cfb3] bg-[#f4ead8] text-[#4b3525] hover:bg-[#ece0c9]'
               }`}
             >
               {MOOD_META[m].emoji} {MOOD_META[m].label}
@@ -1020,12 +1043,12 @@ export function CatCompanion({
                 key={w}
                 type="button"
                 onClick={() => onChangeWeather(w)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
                   weather === w
-                    ? 'border-[#487A58] bg-[#487A58] text-white'
+                    ? 'border-transparent bg-[#3a75a8] text-white shadow-2xs'
                     : isNight
-                      ? 'border-[#342D27] bg-[#25201B] text-[#CFC4B8] hover:bg-[#2E2822]'
-                      : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#5E5349] hover:bg-[#ECE3D5]'
+                      ? 'border-[#543f2f] bg-[#382a20] text-[#e6d7c3] hover:bg-[#453428]'
+                      : 'border-[#e2cfb3] bg-[#f4ead8] text-[#553e2c] hover:bg-[#ece0c9]'
                 }`}
               >
                 {WEATHER_META[w].emoji} {WEATHER_META[w].label}
@@ -1033,25 +1056,20 @@ export function CatCompanion({
             ))}
           </div>
 
-          {onToggleDecor && (
+          {onOpenWardrobe && (
             <button
               type="button"
-              onClick={() => setDecorOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                isNight
-                  ? 'border-[#4A3D31] bg-[#2B231C] text-[#EBD6C0] hover:bg-[#352B22]'
-                  : 'border-[#DFCBB4] bg-[#FAF1E6] text-[#7A5035] hover:bg-[#F3E5D3]'
-              }`}
+              onClick={() => onOpenWardrobe('window')}
+              className="inline-flex items-center gap-1 rounded-full bg-[#3d7c57] px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-2xs hover:bg-[#316647]"
             >
-              <Fish className="h-3 w-3" strokeWidth={1.75} /> {fishPoints} cá •
-              Cửa sổ
+              <Fish className="h-3 w-3" strokeWidth={1.75} /> Cửa sổ & Kho đồ
             </button>
           )}
         </div>
 
         {onPlaceDeskTreat && (
           <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-[11px]">
-            <span className="font-medium opacity-75">
+            <span className="font-bold opacity-75">
               {isDuo ? 'Gửi lên cửa sổ chung:' : 'Đặt lên bệ cửa sổ:'}
             </span>
             <div className="flex items-center gap-1">
@@ -1061,57 +1079,17 @@ export function CatCompanion({
                   type="button"
                   title={tr.label}
                   onClick={() => onPlaceDeskTreat(tr)}
-                  className={`rounded-full border px-2 py-0.5 text-xs transition hover:scale-105 ${
+                  className={`rounded-full border px-2 py-0.5 text-xs transition hover:scale-110 ${
                     deskTreat?.emoji === tr.emoji
-                      ? 'border-[#B86B4B] bg-[#FAF1E6]'
+                      ? 'border-[#b57a29] bg-[#fff3d6]'
                       : isNight
-                        ? 'border-[#342D27] bg-[#25201B]'
-                        : 'border-[#E6DDD0] bg-white'
+                        ? 'border-[#5a4230] bg-[#36281f]'
+                        : 'border-[#e2cfb3] bg-[#fffaf0]'
                   }`}
                 >
                   {tr.emoji}
                 </button>
               ))}
-            </div>
-          </div>
-        )}
-
-        {decorOpen && onToggleDecor && (
-          <div
-            className={`rounded-xl border p-2.5 text-xs ${
-              isNight
-                ? 'border-[#342D27] bg-[#241F1B] text-[#EDE3D8]'
-                : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#2C2520]'
-            }`}
-          >
-            <div className="mb-1.5 text-[11px] font-semibold opacity-80">
-              Đồ trang trí bệ cửa sổ
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {CAT_DECOR_CATALOG.map((item) => {
-                const unlocked = fishPoints >= item.fishCost;
-                const active = activeDecor.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => onToggleDecor(item.id)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                      !unlocked
-                        ? 'cursor-not-allowed bg-black/10 opacity-50'
-                        : active
-                          ? 'bg-[#487A58] text-white'
-                          : isNight
-                            ? 'bg-[#2E2822] text-[#EDE3D8] hover:bg-[#38312A]'
-                            : 'bg-white text-[#2C2520] hover:bg-[#EAE0D2]'
-                    }`}
-                  >
-                    {item.emoji} {item.label}
-                    {!unlocked ? ` (${item.fishCost}🐟)` : active ? ' ✓' : ''}
-                  </button>
-                );
-              })}
             </div>
           </div>
         )}

@@ -114,7 +114,7 @@ export function DailyPromptCard({
             className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${
               isNight
                 ? 'border-[#5e4635] bg-[#3a2c22] text-[#f4e8d6] placeholder:text-[#baa58f]'
-                : 'border-[#d9c2a2] bg-white text-[#382619] placeholder:text-[#8f755e]'
+                : 'border-[#d9c2a2] bg-[#fdf9f0] text-[#382619] placeholder:text-[#8f755e]'
             }`}
           />
           <button

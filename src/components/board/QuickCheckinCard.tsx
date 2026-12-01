@@ -63,8 +63,8 @@ export function QuickCheckinCard({
     <div
       className={`stationery-card rounded-2xl border p-4 transition-colors ${
         isNight
-          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
       }`}
     >
       {/* Top Row: Greeting + Check-in Status */}
@@ -90,8 +90,8 @@ export function QuickCheckinCard({
                 selected
                   ? 'border-[#B86B4B] bg-[#B86B4B] text-white shadow-2xs'
                   : isNight
-                    ? 'border-[#342D27] bg-[#25201B] text-[#D8CEC2] hover:bg-[#2E2822]'
-                    : 'border-[#E6DDD0] bg-white text-[#4B4036] hover:bg-[#F3ECE1]'
+                    ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc8] hover:bg-[#433227]'
+                    : 'border-[#d8c1a0] bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
               }`}
             >
               {MOOD_META[m].emoji} {MOOD_META[m].label}
@@ -108,8 +108,8 @@ export function QuickCheckinCard({
             title="Chạm để sửa dòng ghim đầu ngày"
             className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-medium transition ${
               isNight
-                ? 'border-[#4A3E33] bg-[#25201B] text-[#F2DFCE]'
-                : 'border-[#D9C8B2] bg-[#FAF5EC] text-[#4A3B2C]'
+                ? 'border-[#6b503b] bg-[#36281f] text-[#f4dfca]'
+                : 'border-[#c8a982] bg-[#f4ead8] text-[#4a3625]'
             }`}
           >
             <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -130,8 +130,8 @@ export function QuickCheckinCard({
               placeholder="Ghim một câu ngắn cho ngày hôm nay..."
               className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none transition ${
                 isNight
-                  ? 'border-[#383028] bg-[#25201B] text-[#F2ECE4] placeholder:text-[#8E8377] focus:border-[#B86B4B]'
-                  : 'border-[#E2D7C7] bg-white text-[#2C2520] placeholder:text-[#9A8E82] focus:border-[#B86B4B]'
+                  ? 'border-[#5a4230] bg-[#221913] text-[#f4e8d6] placeholder:text-[#a8927c] focus:border-[#B86B4B]'
+                  : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619] placeholder:text-[#8f755e] focus:border-[#B86B4B]'
               }`}
             />
             {(fridgeDraft.trim() || editingFridge) && (
@@ -147,7 +147,7 @@ export function QuickCheckinCard({
       </div>
 
       {/* Quick Action Bar */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-current/8 pt-2.5">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-current/10 pt-2.5">
         <button
           type="button"
           onClick={() => onToggleComposer('photo')}
@@ -155,8 +155,8 @@ export function QuickCheckinCard({
             activeComposers.photo
               ? 'border-[#B86B4B] bg-[#B86B4B] text-white'
               : isNight
-                ? 'border-[#342D27] bg-[#25201B] text-[#DFD5C8] hover:bg-[#2F2923]'
-                : 'border-[#E6DDD0] bg-white text-[#3F342A] hover:bg-[#F3ECE1]'
+                ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc8] hover:bg-[#433227]'
+                : 'border-[#d8c1a0] bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
           }`}
         >
           <Camera className="h-3.5 w-3.5" strokeWidth={1.75} /> Ảnh
@@ -169,8 +169,8 @@ export function QuickCheckinCard({
             activeComposers.note
               ? 'border-[#487A58] bg-[#487A58] text-white'
               : isNight
-                ? 'border-[#342D27] bg-[#25201B] text-[#DFD5C8] hover:bg-[#2F2923]'
-                : 'border-[#E6DDD0] bg-white text-[#3F342A] hover:bg-[#F3ECE1]'
+                ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc8] hover:bg-[#433227]'
+                : 'border-[#d8c1a0] bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
           }`}
         >
           <NotebookPen className="h-3.5 w-3.5" strokeWidth={1.75} /> Ghi chú
@@ -183,8 +183,8 @@ export function QuickCheckinCard({
             activeComposers.reminder
               ? 'border-[#B86B4B] bg-[#B86B4B] text-white'
               : isNight
-                ? 'border-[#342D27] bg-[#25201B] text-[#DFD5C8] hover:bg-[#2F2923]'
-                : 'border-[#E6DDD0] bg-white text-[#3F342A] hover:bg-[#F3ECE1]'
+                ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc8] hover:bg-[#433227]'
+                : 'border-[#d8c1a0] bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
           }`}
         >
           <CheckSquare className="h-3.5 w-3.5" strokeWidth={1.75} /> Nhắc việc
@@ -197,8 +197,8 @@ export function QuickCheckinCard({
             activeComposers.voice
               ? 'border-[#487A58] bg-[#487A58] text-white'
               : isNight
-                ? 'border-[#342D27] bg-[#25201B] text-[#DFD5C8] hover:bg-[#2F2923]'
-                : 'border-[#E6DDD0] bg-white text-[#3F342A] hover:bg-[#F3ECE1]'
+                ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc8] hover:bg-[#433227]'
+                : 'border-[#d8c1a0] bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
           }`}
         >
           <Mic className="h-3.5 w-3.5" strokeWidth={1.75} /> Âm thanh
@@ -209,8 +209,8 @@ export function QuickCheckinCard({
           onClick={onOpenFinanceTab}
           className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
             isNight
-              ? 'border-[#342D27] bg-[#25201B] text-[#DFD5C8] hover:bg-[#2F2923]'
-              : 'border-[#E6DDD0] bg-white text-[#3F342A] hover:bg-[#F3ECE1]'
+              ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc8] hover:bg-[#433227]'
+              : 'border-[#d8c1a0] bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
           }`}
         >
           <Wallet className="h-3.5 w-3.5" strokeWidth={1.75} /> Chi tiêu

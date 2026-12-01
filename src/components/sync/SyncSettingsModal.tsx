@@ -229,7 +229,7 @@ export function SyncSettingsModal({
       onClick={onClose}
     >
       <div
-        className="my-auto w-full max-w-xl rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-5 text-[#2C2520] shadow-2xl"
+        className="my-auto w-full max-w-xl rounded-3xl border border-[#d5bc99] bg-[#f7efe0] p-5 text-[#382619] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -252,7 +252,7 @@ export function SyncSettingsModal({
 
         <div className="max-h-[75vh] space-y-4 overflow-y-auto pr-1">
           {/* Active User Account */}
-          <section className="rounded-2xl border border-[#E6DDD0] bg-white p-4">
+          <section className="rounded-2xl border border-[#dfc8a8] bg-[#fbf5e9] p-4">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide">
                 <Cloud className="h-4 w-4 text-[#487A58]" strokeWidth={1.75} />
@@ -314,7 +314,7 @@ export function SyncSettingsModal({
           </section>
 
           {/* Personalization */}
-          <section className="rounded-2xl border border-[#dfcba9] bg-white/85 p-4">
+          <section className="rounded-2xl border border-[#dfcba9] bg-[#fbf5e9] p-4">
             <h3 className="mb-3 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide">
               <SlidersHorizontal className="h-3.5 w-3.5" /> Tùy chỉnh giao diện
             </h3>
@@ -326,7 +326,7 @@ export function SyncSettingsModal({
                   value={boardTitle}
                   onChange={(e) => setBoardTitle(e.target.value)}
                   placeholder="Name"
-                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-1.5"
+                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-[#fdf9f0] px-3 py-1.5"
                 />
               </label>
               <label className="text-xs">
@@ -335,7 +335,7 @@ export function SyncSettingsModal({
                   type="text"
                   value={catName}
                   onChange={(e) => setCatName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-1.5"
+                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-[#fdf9f0] px-3 py-1.5"
                 />
               </label>
               <label className="text-xs">
@@ -343,7 +343,7 @@ export function SyncSettingsModal({
                 <select
                   value={catStyle}
                   onChange={(e) => setCatStyle(e.target.value as CatStyle)}
-                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-1.5"
+                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-[#fdf9f0] px-3 py-1.5"
                 >
                   <option value="hybrid">Mặc định (Khăn choàng)</option>
                   <option value="doodle">Vẽ tay</option>
@@ -359,7 +359,7 @@ export function SyncSettingsModal({
                   value={budget}
                   onChange={(e) => setBudget(formatVndInput(e.target.value))}
                   placeholder="8.000.000"
-                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-1.5"
+                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-[#fdf9f0] px-3 py-1.5"
                 />
               </label>
               <label className="text-xs">
@@ -367,7 +367,7 @@ export function SyncSettingsModal({
                 <select
                   value={boardTexture}
                   onChange={(e) => setBoardTexture(e.target.value as BoardTexture)}
-                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-1.5"
+                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-[#fdf9f0] px-3 py-1.5"
                 >
                   <option value="cork">Gỗ bần (mặc định)</option>
                   <option value="linen">Vải Linen</option>
@@ -380,7 +380,7 @@ export function SyncSettingsModal({
                 <select
                   value={fontStyle}
                   onChange={(e) => setFontStyle(e.target.value as FontStyle)}
-                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-1.5"
+                  className="mt-1 w-full rounded-xl border border-[#d6c09d] bg-[#fdf9f0] px-3 py-1.5"
                 >
                   <option value="rounded">Chữ thường</option>
                   <option value="handwriting">Chữ viết tay</option>
@@ -434,7 +434,7 @@ export function SyncSettingsModal({
                         ? 'Đã bật mã PIN (nhập PIN mới tại đây nếu muốn đổi)'
                         : 'Nhập mã PIN mới (để trống nếu không cần khóa)'
                     }
-                    className="w-full rounded-xl border border-[#d6c09d] bg-white px-3 py-1.5 outline-none"
+                    className="w-full rounded-xl border border-[#d6c09d] bg-[#fdf9f0] px-3 py-1.5 outline-none"
                   />
                 )}
 
@@ -446,7 +446,7 @@ export function SyncSettingsModal({
           </section>
 
           {/* Data Protection & Privacy Sovereignty for ALL Users */}
-          <section className="space-y-3 rounded-2xl border border-[#dfcba9] bg-white/85 p-4 text-xs">
+          <section className="space-y-3 rounded-2xl border border-[#dfcba9] bg-[#fbf5e9] p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 font-extrabold uppercase tracking-wide text-[#245534]">
                 <ShieldCheck className="h-4 w-4 text-[#3d7c57]" />
@@ -518,7 +518,7 @@ export function SyncSettingsModal({
           </section>
 
           {/* Notifications & Mobile Guide */}
-          <section className="space-y-2.5 rounded-2xl border border-[#dfcba9] bg-white/85 p-4 text-xs">
+          <section className="space-y-2.5 rounded-2xl border border-[#dfcba9] bg-[#fbf5e9] p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 font-extrabold uppercase tracking-wide">
                 <Smartphone className="h-3.5 w-3.5" /> Thông báo & Ứng dụng di động

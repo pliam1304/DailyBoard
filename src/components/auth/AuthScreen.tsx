@@ -260,8 +260,8 @@ export function AuthScreen({
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2] p-4 text-[#2C2520]">
-      <div className="stationery-card relative w-full max-w-md rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-6 shadow-xl">
+    <div className="flex min-h-screen items-center justify-center bg-[#efe4d2] p-4 text-[#382619]">
+      <div className="stationery-card relative w-full max-w-md rounded-3xl border border-[#d5bc99] bg-[#fbf5e9] p-6 shadow-xl">
         <WashiTape
           style="mint-gingham"
           className="-top-3 absolute left-1/2 -translate-x-1/2"
@@ -271,10 +271,17 @@ export function AuthScreen({
 
         {/* Header */}
         <div className="mb-5 flex flex-col items-center text-center">
-          <h1 className="text-xl font-bold tracking-tight text-[#2C2520]">
-            {invitePreview?.boardTitle || boardTitle || DEFAULT_BOARD_TITLE}
-          </h1>
-          <p className="mt-1 text-xs text-[#786E65]">
+          <PuffyWord
+            text={(
+              invitePreview?.boardTitle ||
+              boardTitle ||
+              DEFAULT_BOARD_TITLE
+            )
+              .toUpperCase()
+              .slice(0, 10)}
+            size="md"
+          />
+          <p className="mt-2 text-xs text-[#6b5340]">
             Không gian nhật ký, Polaroid & Lofi mỗi ngày
           </p>
           {inviteCode && (
@@ -309,9 +316,9 @@ export function AuthScreen({
         </div>
 
         {/* Auth Card */}
-        <div className="rounded-2xl border border-[#EAE0D2] bg-white p-5">
+        <div className="rounded-2xl border border-[#dfc8a8] bg-[#f4ead8] p-5">
           {mode !== 'verify_otp' && mode !== 'forgot_password' && (
-            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F5EFE6] p-1">
+            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#e8dac2] p-1">
               <button
                 type="button"
                 onClick={() => {
@@ -322,7 +329,7 @@ export function AuthScreen({
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'login'
                     ? 'bg-[#B86B4B] text-white shadow-2xs'
-                    : 'text-[#5C5045] hover:bg-white/70'
+                    : 'text-[#5b432f] hover:bg-[#fbf5e9]/70'
                 }`}
               >
                 Đăng nhập
@@ -337,7 +344,7 @@ export function AuthScreen({
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   mode === 'signup'
                     ? 'bg-[#487A58] text-white shadow-2xs'
-                    : 'text-[#5C5045] hover:bg-white/70'
+                    : 'text-[#5b432f] hover:bg-[#fbf5e9]/70'
                 }`}
               >
                 Tạo tài khoản
@@ -357,7 +364,7 @@ export function AuthScreen({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@gmail.com"
-                    className="w-full rounded-xl border border-[#d5bc99] bg-white py-2 pl-9 pr-3 text-xs outline-none"
+                    className="w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] py-2 pl-9 pr-3 text-xs outline-none"
                   />
                 </div>
               </label>
@@ -372,7 +379,7 @@ export function AuthScreen({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-[#d5bc99] bg-white py-2 pl-9 pr-3 text-xs outline-none"
+                    className="w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] py-2 pl-9 pr-3 text-xs outline-none"
                   />
                 </div>
               </label>
@@ -436,7 +443,7 @@ export function AuthScreen({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@gmail.com"
-                    className="w-full rounded-xl border border-[#d5bc99] bg-white py-2 pl-9 pr-3 text-xs outline-none"
+                    className="w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] py-2 pl-9 pr-3 text-xs outline-none"
                   />
                 </div>
               </label>
@@ -451,7 +458,7 @@ export function AuthScreen({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Ít nhất 8 ký tự"
-                    className="w-full rounded-xl border border-[#d5bc99] bg-white py-2 pl-9 pr-3 text-xs outline-none"
+                    className="w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] py-2 pl-9 pr-3 text-xs outline-none"
                   />
                 </div>
               </label>
@@ -464,7 +471,7 @@ export function AuthScreen({
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder="Her"
-                    className="mt-1 w-full rounded-xl border border-[#d5bc99] bg-white px-3 py-2 text-xs font-bold outline-none"
+                    className="mt-1 w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] px-3 py-2 text-xs font-bold outline-none"
                   />
                 </label>
               ) : (
@@ -476,7 +483,7 @@ export function AuthScreen({
                       value={boardTitle}
                       onChange={(e) => setBoardTitle(e.target.value)}
                       placeholder="Name"
-                      className="mt-1 w-full rounded-xl border border-[#d5bc99] bg-white px-3 py-2 text-xs font-bold outline-none"
+                      className="mt-1 w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] px-3 py-2 text-xs font-bold outline-none"
                     />
                   </label>
                   <label className="block text-xs">
@@ -486,7 +493,7 @@ export function AuthScreen({
                       value={nickname}
                       onChange={(e) => setNickname(e.target.value)}
                       placeholder="Him / Her"
-                      className="mt-1 w-full rounded-xl border border-[#d5bc99] bg-white px-3 py-2 text-xs font-bold outline-none"
+                      className="mt-1 w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] px-3 py-2 text-xs font-bold outline-none"
                     />
                   </label>
                 </div>
@@ -549,7 +556,7 @@ export function AuthScreen({
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
                     placeholder="Nhập mã 6 số..."
-                    className="w-full rounded-xl border border-[#d5bc99] bg-white py-2 pl-9 pr-3 font-mono text-sm font-extrabold tracking-widest outline-none"
+                    className="w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] py-2 pl-9 pr-3 font-mono text-sm font-extrabold tracking-widest outline-none"
                   />
                 </div>
               </label>
@@ -620,7 +627,7 @@ export function AuthScreen({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@gmail.com"
-                    className="w-full rounded-xl border border-[#d5bc99] bg-white py-2 pl-9 pr-3 text-xs outline-none"
+                    className="w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] py-2 pl-9 pr-3 text-xs outline-none"
                   />
                 </div>
               </label>

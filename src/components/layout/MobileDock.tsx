@@ -54,8 +54,8 @@ export function MobileDock({
   const isNight = theme === 'cozy-night';
 
   const tileCls = isNight
-    ? 'border-[#332C26] bg-[#26211D] text-[#F2ECE4] active:bg-[#312A24]'
-    : 'border-[#E6DDD0] bg-white text-[#2C2520] active:bg-[#F3ECE1]';
+    ? 'border-[#5a4230] bg-[#36281f] text-[#f4e8d6] active:bg-[#443328]'
+    : 'border-[#d8be98] bg-[#fbf5e9] text-[#382619] active:bg-[#f0e3cc]';
 
   return (
     <>
@@ -64,8 +64,8 @@ export function MobileDock({
         <div
           className={`fixed inset-x-3 bottom-[76px] z-40 flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-xs shadow-lg backdrop-blur-md md:hidden ${
             isNight
-              ? 'border-[#383028] bg-[#1E1A17]/95 text-[#F2ECE4]'
-              : 'border-[#E2D6C5] bg-[#FCF9F4]/95 text-[#2C2520]'
+              ? 'border-[#5a4230] bg-[#2c2119]/95 text-[#f4e8d6]'
+              : 'border-[#d5bc99] bg-[#fbf5e9]/95 text-[#382619]'
           }`}
         >
           <button
@@ -105,8 +105,8 @@ export function MobileDock({
       <nav
         className={`fixed inset-x-3 bottom-2.5 z-40 flex items-center justify-around rounded-2xl border px-2 py-1.5 shadow-xl backdrop-blur-md md:hidden ${
           isNight
-            ? 'border-[#332C26] bg-[#1A1714]/95 text-[#EFE6DC]'
-            : 'border-[#E2D7C7] bg-[#FCF9F4]/95 text-[#2C2520]'
+            ? 'border-[#5a4230] bg-[#241b14]/95 text-[#f4e8d6]'
+            : 'border-[#d5bc99] bg-[#fbf5e9]/95 text-[#382619]'
         }`}
       >
         <button
@@ -177,7 +177,6 @@ export function MobileDock({
         isOpen={quickSheetOpen}
         onClose={() => setQuickSheetOpen(false)}
         title="Ghi nhanh vào hôm nay"
-        subtitle="Chọn một mục để mở ngay không làm rối màn hình chính"
         theme={theme}
       >
         <div className="grid grid-cols-2 gap-2.5 text-xs">

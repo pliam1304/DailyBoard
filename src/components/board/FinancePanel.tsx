@@ -336,8 +336,8 @@ export function FinancePanel({
         onSubmit={handleSubmit}
         className={`stationery-card rounded-2xl border p-4 ${
           isNight
-            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+            ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+            : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
         }`}
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -389,7 +389,7 @@ export function FinancePanel({
               className={`w-full rounded-xl border px-3 py-2 text-xs font-bold outline-none ${
                 isNight
                   ? 'border-[#5a4230] bg-[#3a2b20] text-[#f6ead7]'
-                  : 'border-[#dfc8a8] bg-white text-[#423022]'
+                  : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#423022]'
               }`}
             />
             <div className="flex flex-wrap gap-1">
@@ -437,7 +437,7 @@ export function FinancePanel({
             className={`self-start rounded-xl border px-3 py-2 text-xs outline-none sm:col-span-2 ${
               isNight
                 ? 'border-[#5a4230] bg-[#3a2b20] text-[#f6ead7]'
-                : 'border-[#dfc8a8] bg-white text-[#423022]'
+                : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#423022]'
             }`}
           />
         </div>
@@ -468,7 +468,7 @@ export function FinancePanel({
             className={`rounded-xl border px-2.5 py-1 text-xs font-medium ${
               isNight
                 ? 'border-[#5a4230] bg-[#3a2b20] text-[#f6ead7]'
-                : 'border-[#dfc8a8] bg-white text-[#382619]'
+                : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#382619]'
             }`}
           >
             {MOOD_TAGS.map((m) => (
@@ -584,7 +584,7 @@ export function FinancePanel({
                         className={`rounded-xl border px-2.5 py-1.5 font-bold outline-none ${
                           isNight
                             ? 'border-[#5a4230] bg-[#261c15] text-[#f6ead7]'
-                            : 'border-[#dfc8a8] bg-white text-[#423022]'
+                            : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#423022]'
                         }`}
                       />
                       <input
@@ -595,7 +595,7 @@ export function FinancePanel({
                         className={`rounded-xl border px-2.5 py-1.5 outline-none sm:col-span-2 ${
                           isNight
                             ? 'border-[#5a4230] bg-[#261c15] text-[#f6ead7]'
-                            : 'border-[#dfc8a8] bg-white text-[#423022]'
+                            : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#423022]'
                         }`}
                       />
                     </div>
@@ -629,7 +629,7 @@ export function FinancePanel({
                         className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${
                           isNight
                             ? 'border-[#5a4230] bg-[#261c15] text-[#f6ead7]'
-                            : 'border-[#dfc8a8] bg-white text-[#382619]'
+                            : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#382619]'
                         }`}
                       >
                         {MOOD_TAGS.map((m) => (
@@ -648,8 +648,8 @@ export function FinancePanel({
                   key={item.id}
                   className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 ${
                     isNight
-                      ? 'border-[#4d392a] bg-[#36281f]'
-                      : 'border-[#eadbc4] bg-white'
+                      ? 'border-[#5a4230] bg-[#36281f]'
+                      : 'border-[#dfc8a8] bg-[#f4ead8]'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">

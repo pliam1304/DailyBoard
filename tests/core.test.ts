@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMusicUrl } from '../src/lib/media.ts';
+import {
+  buildPlaybackEmbedUrl,
+  parseMusicUrl,
+} from '../src/lib/media.ts';
 import {
   formatVnd,
   formatVndInput,
@@ -88,8 +91,12 @@ import {
   decodeCatOutfitToken,
   encodeCatOutfitToken,
   getCatOutfitFromProfile,
+  getClosetUnlockState,
+  makeDecorItemKey,
+  makeWardrobeItemKey,
   randomizeCatOutfit,
   WARDROBE_ITEMS,
+  withUnlockedClosetKey,
   withUpdatedCatOutfit,
 } from '../src/lib/catWardrobe.ts';
 import {
@@ -1022,4 +1029,106 @@ test('Outbox v2 strips heavy base64 media & rehydrates cleanly, and validateAudi
     validateAudioFile({ type: 'application/javascript', name: 'evil.js', size: 1024 }).ok,
     false
   );
+});
+
+test('Music URL parser preserves YouTube watch+list playlists and builds queue vs single-loop embed URLs cleanly', () => {
+  const watchWithList = parseMusicUrl(
+    'https://www.youtube.com/watch?v=jfKfPfyJRdk&list=PL6NdkXsPL07KN01gH2vucrHCEyyNmVEx4'
+  );
+  assert.ok(watchWithList);
+  assert.equal(watchWithList?.source, 'youtube');
+  assert.equal(watchWithList?.embedId, 'jfKfPfyJRdk');
+  assert.equal(
+    watchWithList?.playlistId,
+    'PL6NdkXsPL07KN01gH2vucrHCEyyNmVEx4'
+  );
+  // Must NOT append &playlist=jfKfPfyJRdk when &list=... is present
+  assert.doesNotMatch(watchWithList?.embedUrl ?? '', /playlist=jfKfPfyJRdk/);
+  assert.match(
+    watchWithList?.embedUrl ?? '',
+    /list=PL6NdkXsPL07KN01gH2vucrHCEyyNmVEx4/
+  );
+
+  // Queue mode (loopOne: false, hasQueueNext: true) disables single-video loop & enables IFrame JS API end events
+  const queueEmbed = buildPlaybackEmbedUrl(
+    {
+      source: 'youtube',
+      url: 'https://www.youtube.com/watch?v=5qap5aO4i9A',
+      embedId: '5qap5aO4i9A',
+      isPlaylist: false,
+    },
+    { loopOne: false, hasQueueNext: true }
+  );
+  assert.match(queueEmbed?.embedUrl ?? '', /enablejsapi=1/);
+  assert.doesNotMatch(queueEmbed?.embedUrl ?? '', /loop=1/);
+
+  // Single-song repeat mode (loopOne: true) attaches loop=1&playlist=<id>
+  const singleLoopEmbed = buildPlaybackEmbedUrl(
+    {
+      source: 'youtube',
+      url: 'https://www.youtube.com/watch?v=5qap5aO4i9A',
+      embedId: '5qap5aO4i9A',
+      isPlaylist: false,
+    },
+    { loopOne: true, hasQueueNext: true }
+  );
+  assert.match(singleLoopEmbed?.embedUrl ?? '', /loop=1&playlist=5qap5aO4i9A/);
+});
+
+test('Closet & Window Sill fish economy unlocks clothes and decor permanently with welcome gift and grandfathering', () => {
+  const emptyStore = normalizeStoreData({ version: 3 });
+  const initialFish = computeFishPoints(emptyStore, '2026-12-01');
+  assert.equal(initialFish, 25);
+
+  const initialUnlock = getClosetUnlockState(emptyStore.profile, initialFish);
+  assert.equal(initialUnlock.availableFish, 25);
+  assert.equal(initialUnlock.spentFish, 0);
+  // Starter 0-fish items are unlocked out of the box
+  assert.equal(
+    initialUnlock.unlockedKeys.has(makeWardrobeItemKey('body', 'hoodie-cream')),
+    true
+  );
+  assert.equal(
+    initialUnlock.unlockedKeys.has(makeDecorItemKey('steaming-mug')),
+    true
+  );
+
+  // Purchasing an 8-fish tuxedo + 10-fish moon-lamp deducts 18 fish permanently
+  const tuxedoKey = makeWardrobeItemKey('body', 'tuxedo');
+  const moonLampKey = makeDecorItemKey('moon-lamp');
+  let nextDecor = withUnlockedClosetKey(emptyStore.profile.activeDecor, tuxedoKey);
+  nextDecor = withUnlockedClosetKey(nextDecor, moonLampKey);
+
+  const afterPurchase = getClosetUnlockState(
+    { activeDecor: nextDecor },
+    initialFish
+  );
+  assert.equal(afterPurchase.unlockedKeys.has(tuxedoKey), true);
+  assert.equal(afterPurchase.unlockedKeys.has(moonLampKey), true);
+  assert.equal(afterPurchase.spentFish, 18);
+  assert.equal(afterPurchase.availableFish, 7);
+
+  // Pre-existing equipped/active items without unlocked:... token are grandfathered at 0 extra cost
+  const legacyDecor = withUpdatedCatOutfit(['fairy-lights'], 1, {
+    head: 'crown',
+    face: 'none',
+    body: 'kimono-sakura',
+    neck: 'none',
+    prop: 'none',
+    furHex: '#f2c089',
+  });
+  const grandfathered = getClosetUnlockState(
+    { activeDecor: legacyDecor },
+    initialFish
+  );
+  assert.equal(
+    grandfathered.unlockedKeys.has(makeDecorItemKey('fairy-lights')),
+    true
+  );
+  assert.equal(
+    grandfathered.unlockedKeys.has(makeWardrobeItemKey('head', 'crown')),
+    true
+  );
+  assert.equal(grandfathered.spentFish, 0);
+  assert.equal(grandfathered.availableFish, 25);
 });

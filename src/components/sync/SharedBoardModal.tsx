@@ -256,7 +256,7 @@ export function SharedBoardModal({
       onClick={onClose}
     >
       <div
-        className="my-auto w-full max-w-xl rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-5 text-[#2C2520] shadow-2xl"
+        className="my-auto w-full max-w-xl rounded-3xl border border-[#d5bc99] bg-[#f7efe0] p-5 text-[#382619] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -396,7 +396,7 @@ export function SharedBoardModal({
             <>
               <form
                 onSubmit={handleInviteSubmit}
-                className="space-y-3 rounded-2xl border border-[#E6DDD0] bg-white p-4"
+                className="space-y-3 rounded-2xl border border-[#dfc8a8] bg-[#fbf5e9] p-4"
               >
                 <div className="text-xs font-bold uppercase tracking-wide text-[#6E6053]">
                   {activeInvite
@@ -412,7 +412,7 @@ export function SharedBoardModal({
                       value={ownerNick}
                       onChange={(e) => setOwnerNick(e.target.value)}
                       placeholder="Bạn 1"
-                      className="mt-1 w-full rounded-xl border border-[#E2D7C7] bg-[#FCF9F4] px-3 py-1.5 outline-none focus:border-[#B86B4B]"
+                      className="mt-1 w-full rounded-xl border border-[#d8c1a0] bg-[#fdf9f0] px-3 py-1.5 outline-none focus:border-[#B86B4B]"
                     />
                   </label>
                   <label className="text-xs">
@@ -422,7 +422,7 @@ export function SharedBoardModal({
                       value={partnerNick}
                       onChange={(e) => setPartnerNick(e.target.value)}
                       placeholder="Bạn 2"
-                      className="mt-1 w-full rounded-xl border border-[#E2D7C7] bg-[#FCF9F4] px-3 py-1.5 outline-none focus:border-[#B86B4B]"
+                      className="mt-1 w-full rounded-xl border border-[#d8c1a0] bg-[#fdf9f0] px-3 py-1.5 outline-none focus:border-[#B86B4B]"
                     />
                   </label>
                 </div>
@@ -487,7 +487,7 @@ export function SharedBoardModal({
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder="Để trống để tạo link mở, hoặc nhập email cố định..."
-                      className="w-full rounded-xl border border-[#E2D7C7] bg-[#FCF9F4] py-2 pl-9 pr-3 text-xs outline-none focus:border-[#B86B4B]"
+                      className="w-full rounded-xl border border-[#d8c1a0] bg-[#fdf9f0] py-2 pl-9 pr-3 text-xs outline-none focus:border-[#B86B4B]"
                     />
                   </div>
                 </label>
@@ -521,7 +521,7 @@ export function SharedBoardModal({
               {/* Direct Join Box */}
               <form
                 onSubmit={handleJoinSubmit}
-                className="space-y-2.5 rounded-2xl border border-[#E6DDD0] bg-white p-4"
+                className="space-y-2.5 rounded-2xl border border-[#dfc8a8] bg-[#fbf5e9] p-4"
               >
                 <div className="text-xs font-bold uppercase tracking-wide text-[#487A58]">
                   Nhập mã hoặc dán link tham gia
@@ -535,7 +535,7 @@ export function SharedBoardModal({
                       setJoinErrorMsg('');
                     }}
                     placeholder="Dán link mời hoặc nhập mã (vd: DIARY-AB12CD34)..."
-                    className="flex-1 rounded-xl border border-[#E2D7C7] bg-[#FCF9F4] px-3 py-2 text-xs outline-none focus:border-[#487A58]"
+                    className="flex-1 rounded-xl border border-[#d8c1a0] bg-[#fdf9f0] px-3 py-2 text-xs outline-none focus:border-[#487A58]"
                   />
                   <button
                     type="submit"
@@ -571,7 +571,7 @@ export function SharedBoardModal({
               )}
 
               {/* Sync Scope & Per-Item Visibility Control for Co-Owners */}
-              <div className="space-y-2.5 rounded-2xl border border-[#E6DDD0] bg-white p-4 text-xs">
+              <div className="space-y-2.5 rounded-2xl border border-[#dfc8a8] bg-[#fbf5e9] p-4 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wide text-[#5C5045]">
                     <ShieldCheck className="h-3.5 w-3.5 text-[#487A58]" />
@@ -632,7 +632,7 @@ export function SharedBoardModal({
                 </p>
               </div>
 
-              <div className="space-y-3 rounded-2xl border border-[#E6DDD0] bg-white p-4">
+              <div className="space-y-3 rounded-2xl border border-[#dfc8a8] bg-[#fbf5e9] p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wide text-[#5C5045]">
                     Hai thành viên đồng hành & Mèo
@@ -663,7 +663,7 @@ export function SharedBoardModal({
                       value={cat1}
                       onChange={(e) => setCat1(e.target.value)}
                       placeholder="Tên mèo 1 (vd: Mochi)"
-                      className="w-full rounded-xl border border-[#E6DDD0] bg-white px-2.5 py-1 text-[11px] outline-none"
+                      className="w-full rounded-xl border border-[#dfc8a8] bg-[#fbf5e9] px-2.5 py-1 text-[11px] outline-none"
                     />
                     <div className="flex items-center gap-1.5 pt-1">
                       {HEART_COLORS.map((c) => (
@@ -706,7 +706,7 @@ export function SharedBoardModal({
                       value={cat2}
                       onChange={(e) => setCat2(e.target.value)}
                       placeholder="Tên mèo 2 (vd: Latte)"
-                      className="w-full rounded-xl border border-[#E6DDD0] bg-white px-2.5 py-1 text-[11px] outline-none"
+                      className="w-full rounded-xl border border-[#dfc8a8] bg-[#fbf5e9] px-2.5 py-1 text-[11px] outline-none"
                     />
                     <div className="flex items-center gap-1.5 pt-1">
                       {HEART_COLORS.map((c) => (
@@ -744,7 +744,7 @@ export function SharedBoardModal({
               </div>
 
               {!isCloudSignedIn && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6DDD0] bg-white p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#dfc8a8] bg-[#fbf5e9] p-3 text-xs">
                   <span className="font-semibold">
                     Chuyển góc nhìn thử trên máy:
                   </span>

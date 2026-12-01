@@ -268,8 +268,8 @@ export function NotesAndLetters({
         onSubmit={(e) => void handleSubmit(e)}
         className={`stationery-card rounded-2xl border p-4 ${
           isNight
-            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+            ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+            : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
         }`}
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -356,7 +356,7 @@ export function NotesAndLetters({
           className={`mb-2 w-full rounded-xl border px-3 py-1.5 text-xs font-semibold outline-none ${
             isNight
               ? 'border-[#5a4230] bg-[#3a2b20] text-[#f6ead7] placeholder:text-[#b89f86]'
-              : 'border-[#dfc8a8] bg-white text-[#423022] placeholder:text-[#9c826b]'
+              : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#423022] placeholder:text-[#9c826b]'
           }`}
         />
 
@@ -372,7 +372,7 @@ export function NotesAndLetters({
           className={`w-full resize-none rounded-xl border p-3 text-xs leading-relaxed outline-none ${
             isNight
               ? 'border-[#5a4230] bg-[#3a2b20] text-[#f6ead7] placeholder:text-[#b89f86]'
-              : 'border-[#dfc8a8] bg-white text-[#423022] placeholder:text-[#9c826b]'
+              : 'border-[#dfc8a8] bg-[#fdf9f0] text-[#423022] placeholder:text-[#9c826b]'
           }`}
         />
 

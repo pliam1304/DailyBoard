@@ -18,10 +18,8 @@ import type { RealtimeChannel, User } from '@supabase/supabase-js';
 import { ambientEngine } from '@/lib/audio';
 import { BoardRepository } from '@/lib/boardRepository';
 import { isPureCapsuleNote } from '@/lib/capsules';
-import {
-  getCatOutfitFromProfile,
-  withUpdatedCatOutfit,
-} from '@/lib/catWardrobe';
+import { getCatOutfitFromProfile } from '@/lib/catWardrobe';
+import type { ClosetSectionId } from '@/components/cat/CatWardrobeModal';
 import { formatShortDate, formatVnd, toLocalDateKey } from '@/lib/date';
 import { type OutboxOp } from '@/lib/outbox';
 import { calculateStreakDetails } from '@/lib/prompts';
@@ -98,9 +96,7 @@ import { LofiPlayer } from '@/components/music/LofiPlayer';
 import type {
   BoardInvitation,
   BoardTexture,
-  CatDecorId,
   CatMood,
-  CatOutfit,
   CatyStoreData,
   CloudConfig,
   DayPhoto,
@@ -237,6 +233,7 @@ export function CatyBoardApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
+  const [closetSection, setClosetSection] = useState<ClosetSectionId>('body');
   const [capsuleJarOpen, setCapsuleJarOpen] = useState(false);
   const [capsuleJarMode, setCapsuleJarMode] = useState<'jar' | 'compose'>('jar');
   const [bonfireOpen, setBonfireOpen] = useState(false);
@@ -275,6 +272,7 @@ export function CatyBoardApp() {
   const [recoveryMsg, setRecoveryMsg] = useState('');
 
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepMusicQueueRef = useRef<(() => void) | null>(null);
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
   const notifiedRemindersRef = useRef<Set<string>>(new Set());
   const hydratedUserIdRef = useRef<string | null>(null);
@@ -1207,8 +1205,8 @@ export function CatyBoardApp() {
 
   if (authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2] text-[#2C2520]">
-        <div className="stationery-card rounded-2xl border border-[#E6DDD0] bg-[#FCF9F4] px-6 py-4 text-sm font-semibold">
+      <div className="flex min-h-screen items-center justify-center bg-[#efe4d2] text-[#382619]">
+        <div className="stationery-card rounded-2xl border border-[#d5bc99] bg-[#fbf5e9] px-6 py-4 text-sm font-semibold">
           Đang mở sổ nhật ký... 🐾
         </div>
       </div>
@@ -1393,15 +1391,6 @@ export function CatyBoardApp() {
         });
       }
     }
-  };
-
-  const handleSaveWardrobeOutfit = (slotIndex: 1 | 2, outfit: CatOutfit) => {
-    const nextDecor = withUpdatedCatOutfit(
-      store.profile.activeDecor,
-      slotIndex,
-      outfit
-    );
-    updateProfileWithSync({ activeDecor: nextDecor });
   };
 
   const updateDayEntry = (patch: Partial<typeof dayEntry>) => {
@@ -1681,19 +1670,32 @@ export function CatyBoardApp() {
     }
   };
 
+  const handleAddTracksBatch = (batch: MusicTrack[]) => {
+    if (batch.length === 0) return;
+    updateStore((prev) => ({
+      ...prev,
+      hasSampleData: false,
+      tracks: [...batch, ...prev.tracks],
+      syncedTrack: isDuo ? batch[0] : prev.syncedTrack,
+    }));
+    for (const trk of batch) {
+      queueSync({
+        id: `trk-${trk.id}`,
+        kind: 'upsert_track',
+        track: trk,
+      });
+    }
+  };
+
   const handleStepMiniPlayerNext = () => {
+    if (stepMusicQueueRef.current) {
+      stepMusicQueueRef.current();
+      return;
+    }
     if (store.tracks.length === 0) return;
     const idx = store.tracks.findIndex((t) => t.id === activeTrack?.id);
     const nextIdx = idx === -1 ? 0 : (idx + 1) % store.tracks.length;
     handleSelectTrack(store.tracks[nextIdx]);
-  };
-
-  const handleToggleDecor = (decorId: CatDecorId) => {
-    const current = store.profile.activeDecor ?? [];
-    const nextDecor = current.includes(decorId)
-      ? current.filter((d) => d !== decorId)
-      : [...current, decorId];
-    updateProfileWithSync({ activeDecor: nextDecor });
   };
 
   const handleSendHeartPing = () => {
@@ -2029,8 +2031,8 @@ export function CatyBoardApp() {
         activeTrack ? 'pb-36' : 'pb-24'
       } ${
         isNight
-          ? 'theme-cozy-night bg-[#141210] text-[#F2ECE4]'
-          : 'bg-[#FAF7F2] text-[#2C2520]'
+          ? 'theme-cozy-night bg-[#1e1713] text-[#f4e8d6]'
+          : 'bg-[#efe4d2] text-[#382619]'
       }`}
     >
       {heartToast && (
@@ -2162,10 +2164,10 @@ export function CatyBoardApp() {
             </div>
           )}
 
-        {/* Warm Stationery Studio Container (Full-bleed on mobile, soft 1px border on desktop) */}
+        {/* Warm Wooden Corkboard Studio Frame */}
         <div
-          className={`${surfaceClass} relative rounded-none border-0 p-0 sm:rounded-[28px] sm:border sm:p-6 ${
-            isNight ? 'sm:border-[#2C2621]' : 'sm:border-[#E6DDD0]'
+          className={`${surfaceClass} relative rounded-[24px] border-[4px] p-3 sm:rounded-[32px] sm:border-[8px] sm:p-6 ${
+            isNight ? 'border-[#332319]' : 'border-[#b68655]'
           }`}
         >
           <AppTopBar
@@ -2188,7 +2190,10 @@ export function CatyBoardApp() {
             warmAmberOn={warmAmberOn}
             onSelectDate={setSelectedDate}
             onOpenShare={() => setShareOpen(true)}
-            onOpenWardrobe={() => setWardrobeOpen(true)}
+            onOpenWardrobe={() => {
+              setClosetSection('body');
+              setWardrobeOpen(true);
+            }}
             onOpenSearch={() => setSearchOpen(true)}
             onActivatePrivacyShield={() => {
               setShieldPinInput('');
@@ -2227,8 +2232,10 @@ export function CatyBoardApp() {
                   activeDecor={store.profile.activeDecor}
                   outfit1={outfit1}
                   outfit2={outfit2}
-                  onOpenWardrobe={() => setWardrobeOpen(true)}
-                  onToggleDecor={handleToggleDecor}
+                  onOpenWardrobe={(sec) => {
+                    setClosetSection(sec || 'body');
+                    setWardrobeOpen(true);
+                  }}
                   sharing={store.sharing}
                   partnerOnline={partnerOnline}
                   onSendHeartPing={isDuo ? handleSendHeartPing : undefined}
@@ -2260,6 +2267,7 @@ export function CatyBoardApp() {
                     track: trk,
                   });
                 }}
+                onAddTracksBatch={handleAddTracksBatch}
                 onUpdateTrack={(updated: MusicTrack) => {
                   updateStore((prev) => ({
                     ...prev,
@@ -2294,6 +2302,9 @@ export function CatyBoardApp() {
                     checkedIn: true,
                   })
                 }
+                onRegisterStepNext={(fn) => {
+                  stepMusicQueueRef.current = fn;
+                }}
                 theme={theme}
                 spotifyClientId={cloudConfig.spotifyClientId}
               />
@@ -2325,10 +2336,10 @@ export function CatyBoardApp() {
                       onClick={() => setActiveTab(tab.id)}
                       className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition ${
                         selected
-                          ? 'border-[#2C2520] bg-[#2C2520] text-[#FAF7F2] shadow-2xs'
+                          ? 'border-[#382619] bg-[#382619] text-[#fbf5e9] shadow-2xs'
                           : isNight
-                            ? 'border-[#302A24] bg-[#1D1916] text-[#D8CEC2] hover:bg-[#26211D]'
-                            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#52473E] hover:bg-[#F3ECE1]'
+                            ? 'border-[#5a4230] bg-[#2c2119] text-[#eadbc8] hover:bg-[#382a20]'
+                            : 'border-[#d5bc99] bg-[#fbf5e9] text-[#4b3525] hover:bg-[#f2e5cf]'
                       }`}
                     >
                       {tab.icon}
@@ -2356,8 +2367,10 @@ export function CatyBoardApp() {
                     activeDecor={store.profile.activeDecor}
                     outfit1={outfit1}
                     outfit2={outfit2}
-                    onOpenWardrobe={() => setWardrobeOpen(true)}
-                    onToggleDecor={handleToggleDecor}
+                    onOpenWardrobe={(sec) => {
+                      setClosetSection(sec || 'body');
+                      setWardrobeOpen(true);
+                    }}
                     sharing={store.sharing}
                     partnerOnline={partnerOnline}
                     onSendHeartPing={isDuo ? handleSendHeartPing : undefined}
@@ -2416,8 +2429,8 @@ export function CatyBoardApp() {
                       onClick={() => setActiveTab('memories')}
                       className={`stationery-card rounded-2xl border px-3 py-2.5 text-left transition ${
                         isNight
-                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+                          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+                          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
                       }`}
                     >
                       <div className="text-[10px] font-medium opacity-65">
@@ -2436,8 +2449,8 @@ export function CatyBoardApp() {
                       }}
                       className={`stationery-card rounded-2xl border px-3 py-2.5 text-left transition ${
                         isNight
-                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+                          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+                          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
                       }`}
                     >
                       <div className="text-[10px] font-medium opacity-65">
@@ -2456,8 +2469,8 @@ export function CatyBoardApp() {
                       }}
                       className={`stationery-card rounded-2xl border px-3 py-2.5 text-left transition ${
                         isNight
-                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+                          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+                          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
                       }`}
                     >
                       <div className="text-[10px] font-medium opacity-65">
@@ -2476,8 +2489,8 @@ export function CatyBoardApp() {
                       onClick={() => setSelectedDate(throwbackPhoto.entryDate)}
                       className={`stationery-card flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition hover:-translate-y-0.5 ${
                         isNight
-                          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-                          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+                          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+                          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
@@ -2619,8 +2632,8 @@ export function CatyBoardApp() {
                           plannerSection === sec.id
                             ? 'border-[#487A58] bg-[#487A58] text-white'
                             : isNight
-                              ? 'border-[#302A24] bg-[#1D1916] text-[#D8CEC2]'
-                              : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#52473E]'
+                              ? 'border-[#5a4230] bg-[#2c2119] text-[#eadbc8]'
+                              : 'border-[#d5bc99] bg-[#fbf5e9] text-[#4b3525]'
                         }`}
                       >
                         {sec.label}
@@ -2741,7 +2754,7 @@ export function CatyBoardApp() {
         }}
       />
 
-      {/* Cat Wardrobe Modal (45° Back-View Looking Into Standing Arch Mirror) */}
+      {/* Cat Closet & Window Sill Modal */}
       {wardrobeOpen && (
         <CatWardrobeModal
           isOpen={wardrobeOpen}
@@ -2751,8 +2764,13 @@ export function CatyBoardApp() {
           partnerCatName={store.profile.partnerCatName || 'Latte'}
           outfit1={outfit1}
           outfit2={outfit2}
+          activeDecor={store.profile.activeDecor ?? []}
+          totalEarnedFish={fishPoints}
+          initialSection={closetSection}
           theme={theme}
-          onSaveOutfit={handleSaveWardrobeOutfit}
+          onUpdateActiveDecor={(nextDecor) =>
+            updateProfileWithSync({ activeDecor: nextDecor })
+          }
         />
       )}
 
@@ -2931,14 +2949,14 @@ export function CatyBoardApp() {
 
       {/* 1-Tap Public Privacy Shield Overlay */}
       {privacyShieldOn && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/85 p-4 backdrop-blur-xl">
-          <div className="w-full max-w-sm space-y-3.5 rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-6 text-center text-[#2C2520] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e1713]/85 p-4 backdrop-blur-xl">
+          <div className="w-full max-w-sm space-y-3.5 rounded-3xl border border-[#d5bc99] bg-[#fbf5e9] p-6 text-center text-[#382619] shadow-2xl">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#487A58]/15 text-[#487A58]">
               <Shield className="h-6 w-6" strokeWidth={1.75} />
             </div>
             <div>
               <h2 className="text-base font-bold">Màn hình đang che</h2>
-              <p className="mt-1 text-xs leading-relaxed text-[#786E65]">
+              <p className="mt-1 text-xs leading-relaxed text-[#6b5340]">
                 Nhạc Lofi vẫn tiếp tục phát bình thường.
               </p>
             </div>
@@ -2954,7 +2972,7 @@ export function CatyBoardApp() {
                     value={shieldPinInput}
                     onChange={(e) => setShieldPinInput(e.target.value)}
                     placeholder="Nhập mã PIN để mở..."
-                    className="flex-1 rounded-xl border border-[#E2D7C7] bg-white px-3 py-2 text-xs text-[#2C2520] outline-none"
+                    className="flex-1 rounded-xl border border-[#d5bc99] bg-[#fdf9f0] px-3 py-2 text-xs text-[#382619] outline-none"
                   />
                   <button
                     type="submit"
@@ -2987,14 +3005,14 @@ export function CatyBoardApp() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <form
             onSubmit={(e) => void handleSaveRecoveredPassword(e)}
-            className="w-full max-w-sm space-y-3 rounded-3xl border border-[#E6DDD0] bg-[#FCF9F4] p-5 text-[#2C2520] shadow-2xl"
+            className="w-full max-w-sm space-y-3 rounded-3xl border border-[#d5bc99] bg-[#fbf5e9] p-5 text-[#382619] shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold">Đặt mật khẩu mới</h2>
               <button
                 type="button"
                 onClick={() => setPasswordRecoveryOpen(false)}
-                className="rounded-full bg-[#F2ECE1] p-1.5 hover:bg-[#E8DFD0]"
+                className="rounded-full bg-[#efe2cc] p-1.5 hover:bg-[#e5d4b7]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3005,7 +3023,7 @@ export function CatyBoardApp() {
               value={newPasswordInput}
               onChange={(e) => setNewPasswordInput(e.target.value)}
               placeholder="Nhập mật khẩu mới (ít nhất 8 ký tự)"
-              className="w-full rounded-xl border border-[#E2D7C7] bg-white px-3 py-2 text-xs outline-none"
+              className="w-full rounded-xl border border-[#d5bc99] bg-[#fdf9f0] px-3 py-2 text-xs outline-none"
             />
             {recoveryMsg && (
               <p className="text-xs font-semibold text-[#B8524B]">

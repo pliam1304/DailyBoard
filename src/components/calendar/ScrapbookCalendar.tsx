@@ -79,7 +79,11 @@ export function ScrapbookCalendar({
             type="button"
             onClick={prevMonth}
             aria-label="Tháng trước"
-            className="rounded-xl border border-[#caa982] bg-white px-2 py-1.5 text-[#382619] hover:bg-[#f7efe0]"
+            className={`rounded-xl border px-2 py-1.5 transition ${
+              isNight
+                ? 'border-[#5a4230] bg-[#38291f] text-[#f4e8d6] hover:bg-[#463428]'
+                : 'border-[#caa982] bg-[#f4ead8] text-[#382619] hover:bg-[#eadcc4]'
+            }`}
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -90,7 +94,11 @@ export function ScrapbookCalendar({
             type="button"
             onClick={nextMonth}
             aria-label="Tháng sau"
-            className="rounded-xl border border-[#caa982] bg-white/80 p-1.5 text-[#423022] hover:bg-white"
+            className={`rounded-xl border p-1.5 transition ${
+              isNight
+                ? 'border-[#5a4230] bg-[#38291f] text-[#f4e8d6] hover:bg-[#463428]'
+                : 'border-[#caa982] bg-[#f4ead8] text-[#423022] hover:bg-[#eadcc4]'
+            }`}
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -139,7 +147,7 @@ export function ScrapbookCalendar({
                     ? 'border-[#6da97c] ring-1 ring-[#a8d5b3]'
                     : isNight
                       ? 'border-[#57402f] bg-[#38291f] hover:border-[#8c694a]'
-                      : 'border-[#e4d0b5] bg-white/85 hover:bg-white'
+                      : 'border-[#dec8ab] bg-[#f4ead8] hover:bg-[#fbf5e9]'
               }`}
             >
               {/* Background cover thumbnail if snapped */}

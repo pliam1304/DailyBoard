@@ -1,6 +1,7 @@
 export interface ParsedMusicLink {
   source: 'youtube' | 'spotify';
   embedId: string;
+  playlistId?: string;
   isPlaylist: boolean;
   spotifyKind?: 'track' | 'playlist' | 'album' | 'episode';
   cleanUrl: string;
@@ -26,7 +27,7 @@ export function parseMusicUrl(rawUrl: string): ParsedMusicLink | null {
     host === 'youtu.be' ||
     host.endsWith('.youtu.be')
   ) {
-    const listId = url.searchParams.get('list');
+    const listId = url.searchParams.get('list') || undefined;
     let videoId = url.searchParams.get('v');
 
     if (!videoId && host.includes('youtu.be')) {
@@ -39,27 +40,43 @@ export function parseMusicUrl(rawUrl: string): ParsedMusicLink | null {
       videoId = url.pathname.split('/')[2] || null;
     }
     if (!videoId && url.pathname.startsWith('/embed/')) {
-      videoId = url.pathname.split('/')[2] || null;
+      const seg = url.pathname.split('/')[2] || null;
+      if (seg && seg !== 'videoseries') {
+        videoId = seg;
+      }
     }
 
     if (listId && !videoId) {
       return {
         source: 'youtube',
         embedId: listId,
+        playlistId: listId,
         isPlaylist: true,
-        cleanUrl: trimmed,
+        cleanUrl: `https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`,
         embedUrl: `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(listId)}&autoplay=1&enablejsapi=1`,
       };
     }
 
     if (videoId) {
-      const listQuery = listId ? `&list=${encodeURIComponent(listId)}` : '';
+      if (listId) {
+        // IMPORTANT: Do NOT pass `&playlist=${videoId}` when `list=${listId}` is present,
+        // otherwise YouTube ignores the playlist and loops only the single video!
+        return {
+          source: 'youtube',
+          embedId: videoId,
+          playlistId: listId,
+          isPlaylist: true,
+          cleanUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&list=${encodeURIComponent(listId)}`,
+          embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&list=${encodeURIComponent(listId)}&enablejsapi=1`,
+        };
+      }
+
       return {
         source: 'youtube',
         embedId: videoId,
-        isPlaylist: Boolean(listId),
-        cleanUrl: trimmed,
-        embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&loop=1&playlist=${encodeURIComponent(videoId)}${listQuery}&enablejsapi=1`,
+        isPlaylist: false,
+        cleanUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+        embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&loop=1&playlist=${encodeURIComponent(videoId)}&enablejsapi=1`,
       };
     }
   }
@@ -67,13 +84,15 @@ export function parseMusicUrl(rawUrl: string): ParsedMusicLink | null {
   // Spotify parsing (open.spotify.com/track|playlist|album|episode/...)
   if (host.includes('spotify.com')) {
     const parts = url.pathname.split('/').filter(Boolean);
-    // Optional locale prefix like /intl-vi/track/...
     const cleaned = parts[0]?.startsWith('intl-') ? parts.slice(1) : parts;
     const kind = cleaned[0];
     const id = cleaned[1];
     if (
       id &&
-      (kind === 'track' || kind === 'playlist' || kind === 'album' || kind === 'episode')
+      (kind === 'track' ||
+        kind === 'playlist' ||
+        kind === 'album' ||
+        kind === 'episode')
     ) {
       return {
         source: 'spotify',
@@ -87,6 +106,45 @@ export function parseMusicUrl(rawUrl: string): ParsedMusicLink | null {
   }
 
   return null;
+}
+
+/**
+ * Builds the exact iframe embed URL for an active track, supporting both
+ * single-song loop (`loopOne: true`) and continuous multi-song queue auto-advance (`loopOne: false`).
+ */
+export function buildPlaybackEmbedUrl(
+  track: { source: 'youtube' | 'spotify' | 'lofi'; url: string; embedId: string; isPlaylist?: boolean },
+  options?: { loopOne?: boolean; hasQueueNext?: boolean; origin?: string }
+): { source: 'youtube' | 'spotify'; embedUrl: string } | null {
+  const parsed = parseMusicUrl(track.url);
+  if (!parsed) return null;
+  if (parsed.source === 'spotify') {
+    return { source: 'spotify', embedUrl: parsed.embedUrl };
+  }
+
+  const originParam = options?.origin
+    ? `&origin=${encodeURIComponent(options.origin)}`
+    : '';
+
+  if (parsed.isPlaylist && parsed.playlistId) {
+    return {
+      source: 'youtube',
+      embedUrl: `${parsed.embedUrl}${originParam}`,
+    };
+  }
+
+  const shouldLoopSingle =
+    options?.loopOne || !options?.hasQueueNext;
+  const loopParams = shouldLoopSingle
+    ? `&loop=1&playlist=${encodeURIComponent(parsed.embedId)}`
+    : '';
+
+  return {
+    source: 'youtube',
+    embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(
+      parsed.embedId
+    )}?autoplay=1${loopParams}&enablejsapi=1&rel=0${originParam}`,
+  };
 }
 
 export async function fetchYouTubeTitle(videoUrl: string): Promise<{

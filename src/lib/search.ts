@@ -130,22 +130,51 @@ export interface CatDecorItem {
 
 export const CAT_DECOR_CATALOG: CatDecorItem[] = [
   { id: 'steaming-mug', label: 'Ly cà phê ấm', emoji: '☕', fishCost: 0 },
-  { id: 'cactus', label: 'Chậu xương rồng', emoji: '🌵', fishCost: 5 },
-  { id: 'fairy-lights', label: 'Đèn dây vàng', emoji: '💡', fishCost: 10 },
-  { id: 'books', label: 'Chồng sách lofi', emoji: '📚', fishCost: 15 },
-  { id: 'cozy-beanie', label: 'Mũ len cho mèo', emoji: '🧶', fishCost: 20 },
+  { id: 'cactus', label: 'Chậu xương rồng', emoji: '🌵', fishCost: 4 },
+  { id: 'fairy-lights', label: 'Đèn dây vàng', emoji: '💡', fishCost: 6 },
+  { id: 'books', label: 'Chồng sách lofi', emoji: '📚', fishCost: 6 },
+  { id: 'pothos-vine', label: 'Dây trầu bà xanh', emoji: '🪴', fishCost: 5 },
+  { id: 'amber-candle', label: 'Nến thơm hổ phách', emoji: '🕯️', fishCost: 6 },
+  { id: 'wind-chime', label: 'Chuông gió thủy tinh', emoji: '🎐', fishCost: 8 },
+  { id: 'moon-lamp', label: 'Đèn ngủ mặt trăng', emoji: '🌙', fishCost: 10 },
 ];
 
+/**
+ * Generous, rewarding Fish Point economy:
+ * - Starts every board with a +25 🐟 welcome gift so users can immediately unlock outfits & window decor
+ * - Rewards everyday usage generously: check-in (+6), photo (+8), done reminder (+5), note/capsule (+6),
+ *   voice/audio (+6), finance (+3), saved music track (+3), and streak (+5/day).
+ */
 export function computeFishPoints(
   store: CatyStoreData,
   todayKey: string
 ): number {
-  const photoPts = store.photos.length * 3;
-  const donePts = store.reminders.filter((r) => r.completed).length * 2;
-  const notePts = store.notes.length * 1;
-  const voicePts = (store.voiceMemos ?? []).length * 2;
+  const welcomeBonus = 25;
+  const checkinDays = Object.values(store.dayEntries ?? {}).filter(
+    (d) =>
+      d.checkedIn ||
+      Boolean(d.dailyQuote) ||
+      Boolean(d.promptAnswers?.ownerAnswer || d.promptAnswers?.partnerAnswer)
+  ).length;
+  const checkinPts = checkinDays * 6;
+  const photoPts = store.photos.length * 8;
+  const donePts = store.reminders.filter((r) => r.completed).length * 5;
+  const notePts = store.notes.length * 6;
+  const voicePts = (store.voiceMemos ?? []).length * 6;
+  const financePts = store.finance.length * 3;
+  const trackPts = store.tracks.length * 3;
   const streakPts = calculateStreak(store, todayKey) * 5;
-  return photoPts + donePts + notePts + voicePts + streakPts;
+  return (
+    welcomeBonus +
+    checkinPts +
+    photoPts +
+    donePts +
+    notePts +
+    voicePts +
+    financePts +
+    trackPts +
+    streakPts
+  );
 }
 
 /**

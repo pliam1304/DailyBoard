@@ -79,8 +79,8 @@ export function FocusPomodoroCard({
     <div
       className={`stationery-card rounded-2xl border p-4 transition-colors ${
         isNight
-          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
       }`}
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -173,7 +173,7 @@ export function FocusPomodoroCard({
           className={`w-full rounded-xl border px-2.5 py-1.5 text-[11px] font-medium outline-none ${
             isNight
               ? 'border-[#5a4230] bg-[#3a2b20] text-[#f4e8d6]'
-              : 'border-[#dec7a6] bg-white text-[#382619]'
+              : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619]'
           }`}
         >
           <option value="">Gắn với 1 lời nhắc hôm nay (tùy chọn)...</option>

@@ -2,94 +2,121 @@
 
 :root {
   color-scheme: only light;
-  --board-bg: #FAF7F2;
-  --cork-base: #F5EFE6;
-  --cork-accent: #EAE0D2;
-  --frame-wood: #E5DCD0;
-  --paper-cream: #FFFFFF;
-  --paper-subtle: #F7F3EC;
-  --ink-brown: #2C241E;
-  --ink-soft: #75685C;
-  --border-hairline: rgba(68, 50, 34, 0.09);
-  --accent-terracotta: #B86B4B;
-  --accent-terracotta-hover: #9F583B;
-  --accent-sage: #487A58;
-  --sage-pastel: #b5d6be;
-  --sky-pastel: #9fc7ea;
-  --butter-pastel: #f4df9e;
-  --blush-pastel: #f1bcc0;
+  --board-bg: #efe4d2;
+  --cork-base: #d8b890;
+  --cork-accent: #c79f70;
+  --frame-wood: #b68655;
+  --paper-cream: #fbf5e9;
+  --paper-subtle: #f4ead8;
+  --ink-brown: #382619;
+  --ink-soft: #6b5340;
+  --border-hairline: rgba(96, 61, 31, 0.18);
+  --accent-terracotta: #b86b4b;
+  --accent-terracotta-hover: #9f583b;
+  --accent-sage: #3d7c57;
+  --sage-pastel: #a9d1b4;
+  --sky-pastel: #92c2ec;
+  --butter-pastel: #f6e09c;
+  --blush-pastel: #f3b8bc;
 }
 
 .theme-cozy-night {
   color-scheme: dark;
-  --board-bg: #141210;
-  --cork-base: #1B1815;
-  --cork-accent: #24201C;
-  --frame-wood: #2B2520;
-  --paper-cream: #201D1A;
-  --paper-subtle: #28231F;
-  --ink-brown: #F2EAE0;
-  --ink-soft: #A89B8E;
-  --border-hairline: rgba(255, 240, 222, 0.09);
+  --board-bg: #1e1713;
+  --cork-base: #513c2e;
+  --cork-accent: #3f2d21;
+  --frame-wood: #332319;
+  --paper-cream: #2c2119;
+  --paper-subtle: #36281f;
+  --ink-brown: #f4e8d6;
+  --ink-soft: #cdb9a2;
+  --border-hairline: rgba(255, 224, 186, 0.14);
 }
 
 body {
   background: var(--board-bg);
   color: var(--ink-brown);
   font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  transition: background-color 0.3s ease, color 0.25s ease;
+  transition: background-color 0.35s ease, color 0.25s ease;
   -webkit-tap-highlight-color: transparent;
   letter-spacing: -0.01em;
 }
 
-/* Warm Japanese Stationery Surfaces (clean, breathable, easy on mobile eyes) */
+/* Soft grainy corkboard texture (warm, gentle on the eyes — zero glare) */
 .corkboard-surface {
   background-color: var(--cork-base);
-  background-image: radial-gradient(rgba(96, 70, 44, 0.055) 1px, transparent 0);
-  background-size: 18px 18px;
+  background-image:
+    radial-gradient(rgba(96, 61, 31, 0.13) 1px, transparent 0),
+    radial-gradient(rgba(255, 248, 232, 0.2) 1.2px, transparent 0),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(84, 52, 24, 0.09));
+  background-size: 14px 14px, 21px 21px, 100% 100%;
+  background-position: 0 0, 7px 10px, 0 0;
+  box-shadow:
+    inset 0 2px 14px rgba(58, 34, 15, 0.18),
+    0 18px 40px rgba(45, 27, 13, 0.14);
 }
 
 .theme-cozy-night .corkboard-surface {
   background-color: var(--cork-base);
   background-image:
-    radial-gradient(rgba(255, 224, 186, 0.035) 1px, transparent 0),
-    radial-gradient(circle at 20% 10%, rgba(255, 186, 110, 0.06), transparent 50%);
-  background-size: 18px 18px, 100% 100%;
+    radial-gradient(rgba(255, 206, 146, 0.08) 1px, transparent 0),
+    radial-gradient(rgba(18, 11, 7, 0.28) 1.3px, transparent 0),
+    radial-gradient(circle at 22% 14%, rgba(255, 198, 120, 0.18), transparent 48%),
+    linear-gradient(135deg, rgba(255, 194, 118, 0.04), rgba(14, 9, 6, 0.32));
+  background-size: 14px 14px, 21px 21px, 100% 100%, 100% 100%;
+  box-shadow:
+    inset 0 2px 24px rgba(0, 0, 0, 0.42),
+    0 22px 48px rgba(0, 0, 0, 0.45);
 }
 
 .surface-linen {
-  background-color: #F4EFE6;
+  background-color: #ebe0ce;
   background-image:
-    repeating-linear-gradient(0deg, rgba(120, 96, 70, 0.03) 0 1px, transparent 1px 8px),
-    repeating-linear-gradient(90deg, rgba(120, 96, 70, 0.03) 0 1px, transparent 1px 8px);
+    repeating-linear-gradient(0deg, rgba(120, 92, 62, 0.05) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(90deg, rgba(120, 92, 62, 0.05) 0 1px, transparent 1px 6px);
+  box-shadow:
+    inset 0 2px 14px rgba(58, 34, 15, 0.12),
+    0 18px 40px rgba(45, 27, 13, 0.14);
 }
 .theme-cozy-night .surface-linen {
-  background-color: #1C1917;
+  background-color: #3c322b;
   background-image:
-    repeating-linear-gradient(0deg, rgba(255, 228, 196, 0.03) 0 1px, transparent 1px 8px),
-    repeating-linear-gradient(90deg, rgba(255, 228, 196, 0.03) 0 1px, transparent 1px 8px);
+    repeating-linear-gradient(0deg, rgba(255, 224, 185, 0.05) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(90deg, rgba(255, 224, 185, 0.05) 0 1px, transparent 1px 6px);
 }
 
 .surface-grid-paper {
-  background-color: #F7F4ED;
+  background-color: #f3ecdf;
   background-image:
-    linear-gradient(to right, rgba(110, 128, 145, 0.09) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(110, 128, 145, 0.09) 1px, transparent 1px);
-  background-size: 24px 24px;
+    linear-gradient(to right, rgba(102, 132, 158, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(102, 132, 158, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+  box-shadow:
+    inset 0 2px 12px rgba(45, 58, 72, 0.08),
+    0 18px 40px rgba(45, 27, 13, 0.12);
 }
 .theme-cozy-night .surface-grid-paper {
-  background-color: #191817;
+  background-color: #2c2826;
   background-image:
-    linear-gradient(to right, rgba(215, 198, 178, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(215, 198, 178, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgba(205, 186, 160, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(205, 186, 160, 0.08) 1px, transparent 1px);
 }
 
 .surface-walnut {
-  background-color: #EAE0D3;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(120, 88, 58, 0.06));
+  background-color: #7c563a;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(48, 28, 14, 0.14) 0px,
+      rgba(48, 28, 14, 0.04) 24px,
+      rgba(255, 222, 185, 0.06) 44px
+    );
+  box-shadow:
+    inset 0 2px 18px rgba(24, 12, 5, 0.35),
+    0 18px 40px rgba(32, 18, 8, 0.25);
 }
 .theme-cozy-night .surface-walnut {
-  background-color: #211B17;
+  background-color: #3a271b;
 }
 
 /* Reusable Warm Stationery Card & Controls */
@@ -97,10 +124,10 @@ body {
   background: var(--paper-cream);
   border: 1px solid var(--border-hairline);
   border-radius: 20px;
-  box-shadow: 0 2px 10px rgba(42, 30, 18, 0.04);
+  box-shadow: 0 3px 12px rgba(49, 30, 15, 0.08);
 }
 .theme-cozy-night .stationery-card {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
 }
 
 /* Soft handwriting style that preserves Vietnamese diacritics cleanly */
@@ -371,4 +398,31 @@ body {
 .pixel-led {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   letter-spacing: 0.04em;
+}
+
+@keyframes puffyBounce {
+  0% {
+    scale: 1;
+    translate: 0 0;
+  }
+  28% {
+    scale: 0.88 0.82;
+    translate: 0 2px;
+  }
+  62% {
+    scale: 1.12 1.14;
+    translate: 0 -4px;
+  }
+  82% {
+    scale: 0.97 0.98;
+    translate: 0 0;
+  }
+  100% {
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+.animate-puffy-bounce {
+  animation: puffyBounce 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

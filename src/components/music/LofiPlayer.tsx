@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudRain,
   Disc3,
@@ -8,11 +8,13 @@ import {
   Flame,
   FolderPlus,
   Heart,
+  ListMusic,
   Moon,
   Music2,
   Pin,
   Play,
-  Plus,
+  Repeat,
+  Repeat1,
   Search,
   Shuffle,
   SkipBack,
@@ -29,7 +31,11 @@ import {
   stationToTrack,
   type CuratedMoodId,
 } from '@/lib/curatedTracks';
-import { fetchYouTubeTitle, parseMusicUrl } from '@/lib/media';
+import {
+  buildPlaybackEmbedUrl,
+  fetchYouTubeTitle,
+  parseMusicUrl,
+} from '@/lib/media';
 import { createUuid, isSharedDuo } from '@/lib/sharing';
 import { sanitizeText, validateSafeHttpUrl } from '@/lib/security';
 import type { MusicSearchHit } from '@/app/api/music-search/route';
@@ -46,14 +52,25 @@ interface LofiPlayerProps {
   sharing: BoardSharingState;
   onSelectTrack: (track: MusicTrack | null) => void;
   onAddTrack: (track: MusicTrack) => void;
+  onAddTracksBatch?: (tracks: MusicTrack[]) => void;
   onUpdateTrack?: (track: MusicTrack) => void;
   onRemoveTrack: (id: string) => void;
   onPinSongToDay: (track: MusicTrack) => void;
+  onRegisterStepNext?: (stepFn: () => void) => void;
   theme: ThemeMode;
   spotifyClientId?: string;
 }
 
 const SLEEP_OPTIONS = [0, 15, 30, 60] as const;
+const BUILTIN_VIBE_TAGS = new Set([
+  'chill',
+  'focus',
+  'rainy',
+  'cafe',
+  'piano',
+  'indie',
+  'spotify',
+]);
 
 export function LofiPlayer({
   tracks,
@@ -61,15 +78,23 @@ export function LofiPlayer({
   sharing,
   onSelectTrack,
   onAddTrack,
+  onAddTracksBatch,
   onUpdateTrack,
   onRemoveTrack,
   onPinSongToDay,
+  onRegisterStepNext,
   theme,
   spotifyClientId,
 }: LofiPlayerProps) {
-  const [shelfTab, setShelfTab] = useState<'my_list' | 'curated'>('curated');
+  const [shelfTab, setShelfTab] = useState<'my_list' | 'curated'>(() =>
+    tracks.length > 0 ? 'my_list' : 'curated'
+  );
   const [curatedMood, setCuratedMood] = useState<CuratedMoodId>('focus');
   const [playlistFilter, setPlaylistFilter] = useState<string>('all');
+  // Tracks which list is currently driving continuous playback ('curated' | 'all' | 'fav' | folderName)
+  const [activeQueueKey, setActiveQueueKey] = useState<string>(() =>
+    tracks.length > 0 ? 'all' : 'curated'
+  );
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderInput, setNewFolderInput] = useState('');
   const [customFolders, setCustomFolders] = useState<string[]>([]);
@@ -78,8 +103,10 @@ export function LofiPlayer({
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<MusicSearchHit[]>([]);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoNotice, setInfoNotice] = useState('');
   const [pinnedNotice, setPinnedNotice] = useState(false);
   const [shuffleOn, setShuffleOn] = useState(false);
+  const [loopOne, setLoopOne] = useState(false);
 
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number>(0);
 
@@ -91,6 +118,9 @@ export function LofiPlayer({
   const [spotifyPlaylists, setSpotifyPlaylists] = useState<
     { id: string; name: string; url: string }[]
   >([]);
+
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const lastEndedAdvanceMsRef = useRef<number>(0);
 
   const isNight = theme === 'cozy-night';
 
@@ -136,9 +166,15 @@ export function LofiPlayer({
     })
       .then((res) => (res.ok ? res.json() : null))
       .then(
-        (data: {
-          items?: { id: string; name: string; external_urls?: { spotify?: string } }[];
-        } | null) => {
+        (
+          data: {
+            items?: {
+              id: string;
+              name: string;
+              external_urls?: { spotify?: string };
+            }[];
+          } | null
+        ) => {
           if (!data?.items) return;
           setSpotifyPlaylists(
             data.items.map((item) => ({
@@ -159,17 +195,17 @@ export function LofiPlayer({
     const names = new Set<string>(customFolders);
     for (const t of tracks) {
       const tag = (t.vibeTag || '').trim();
-      if (
-        tag &&
-        !['chill', 'focus', 'rainy', 'cafe', 'piano', 'indie', 'spotify'].includes(
-          tag.toLowerCase()
-        )
-      ) {
+      if (tag && !BUILTIN_VIBE_TAGS.has(tag.toLowerCase())) {
         names.add(tag);
       }
     }
     return Array.from(names);
   }, [tracks, customFolders]);
+
+  const favCount = useMemo(
+    () => tracks.filter((t) => t.isFavorite).length,
+    [tracks]
+  );
 
   const filteredUserTracks = useMemo(() => {
     if (playlistFilter === 'all') return tracks;
@@ -177,33 +213,170 @@ export function LofiPlayer({
     return tracks.filter((t) => t.vibeTag === playlistFilter);
   }, [tracks, playlistFilter]);
 
-  const activeParsed = activeTrack ? parseMusicUrl(activeTrack.url) : null;
+  const visibleCurated = useMemo(
+    () => CURATED_STATIONS.filter((s) => s.mood === curatedMood),
+    [curatedMood]
+  );
+
+  // Compute the exact active playback queue based on `activeQueueKey`
+  const activeQueueTracks = useMemo<MusicTrack[]>(() => {
+    if (activeQueueKey === 'curated') {
+      return visibleCurated.map(stationToTrack);
+    }
+    if (activeQueueKey === 'fav') {
+      const favs = tracks.filter((t) => t.isFavorite);
+      if (favs.length > 0) return favs;
+    } else if (activeQueueKey !== 'all') {
+      const folderItems = tracks.filter((t) => t.vibeTag === activeQueueKey);
+      if (folderItems.length > 0) return folderItems;
+    }
+    if (tracks.length > 0) return tracks;
+    return visibleCurated.map(stationToTrack);
+  }, [activeQueueKey, tracks, visibleCurated]);
+
+  const activeQueueLabel = useMemo(() => {
+    if (activeQueueKey === 'curated') return 'Kệ gợi ý';
+    if (activeQueueKey === 'fav') return '❤️ Yêu thích';
+    if (activeQueueKey === 'all') return 'Tất cả bài';
+    return `🎵 ${activeQueueKey}`;
+  }, [activeQueueKey]);
 
   const targetFolderTag =
     playlistFilter !== 'all' && playlistFilter !== 'fav'
       ? playlistFilter
       : 'chill';
 
-  const handleStepTrack = (dir: 1 | -1) => {
-    const pool =
-      filteredUserTracks.length > 0
-        ? filteredUserTracks
-        : CURATED_STATIONS.map(stationToTrack);
-    if (pool.length === 0) return;
+  const handleStepTrack = useCallback(
+    (dir: 1 | -1) => {
+      const pool = activeQueueTracks;
+      if (pool.length === 0) return;
 
-    if (shuffleOn && pool.length > 1) {
-      const candidates = pool.filter((t) => t.id !== activeTrack?.id);
-      const pick = candidates[Math.floor(Math.random() * candidates.length)];
-      if (pick) onSelectTrack(pick);
-      return;
+      if (shuffleOn && pool.length > 1) {
+        const candidates = pool.filter(
+          (t) =>
+            t.id !== activeTrack?.id && t.embedId !== activeTrack?.embedId
+        );
+        const source = candidates.length > 0 ? candidates : pool;
+        const pick = source[Math.floor(Math.random() * source.length)];
+        if (pick) onSelectTrack(pick);
+        return;
+      }
+
+      const idx = pool.findIndex(
+        (t) =>
+          t.id === activeTrack?.id ||
+          (activeTrack?.embedId && t.embedId === activeTrack.embedId)
+      );
+      const nextIdx = idx === -1 ? 0 : (idx + dir + pool.length) % pool.length;
+      onSelectTrack(pool[nextIdx]);
+    },
+    [activeQueueTracks, activeTrack, onSelectTrack, shuffleOn]
+  );
+
+  const stepTrackRef = useRef(handleStepTrack);
+  useEffect(() => {
+    stepTrackRef.current = handleStepTrack;
+  }, [handleStepTrack]);
+
+  // Expose queue-aware Next handler to parent (`MobileDock` mini-player & `CozyDeskModal`)
+  useEffect(() => {
+    onRegisterStepNext?.(() => stepTrackRef.current(1));
+  }, [onRegisterStepNext]);
+
+  // Listen to YouTube IFrame Player API `postMessage` so when a song finishes (`playerState === 0`),
+  // it automatically advances to the next track in `❤️ Yêu thích` / Playlist!
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onMessage = (ev: MessageEvent) => {
+      if (
+        typeof ev.origin === 'string' &&
+        !ev.origin.includes('youtube.com') &&
+        !ev.origin.includes('youtube-nocookie.com')
+      ) {
+        return;
+      }
+      if (typeof ev.data !== 'string') return;
+      try {
+        const msg = JSON.parse(ev.data) as {
+          event?: string;
+          info?: number | { playerState?: number };
+        };
+        const isEnded =
+          (msg.event === 'onStateChange' && msg.info === 0) ||
+          (msg.event === 'infoDelivery' &&
+            typeof msg.info === 'object' &&
+            msg.info !== null &&
+            msg.info.playerState === 0);
+
+        if (isEnded && !loopOne) {
+          const now = Date.now();
+          if (now - lastEndedAdvanceMsRef.current > 1500) {
+            lastEndedAdvanceMsRef.current = now;
+            stepTrackRef.current(1);
+          }
+        }
+      } catch {
+        // Ignore non-JSON postMessages
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [loopOne]);
+
+  const registerYoutubeBridge = () => {
+    const win = ytIframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage(
+        JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+        '*'
+      );
+      win.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func: 'addEventListener',
+          args: ['onStateChange'],
+          id: 1,
+          channel: 'widget',
+        }),
+        '*'
+      );
+    } catch {
+      // Ignore cross-origin frame init race
     }
+  };
 
-    const idx = pool.findIndex((t) => t.id === activeTrack?.id);
-    const nextIdx =
-      idx === -1
-        ? 0
-        : (idx + dir + pool.length) % pool.length;
-    onSelectTrack(pool[nextIdx]);
+  const activeEmbed = useMemo(() => {
+    if (!activeTrack) return null;
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : undefined;
+    return buildPlaybackEmbedUrl(activeTrack, {
+      loopOne,
+      hasQueueNext: activeQueueTracks.length > 1,
+      origin,
+    });
+  }, [activeTrack, loopOne, activeQueueTracks.length]);
+
+  const flashInfo = (msg: string) => {
+    setInfoNotice(msg);
+    setTimeout(() => setInfoNotice(''), 3200);
+  };
+
+  const handlePlayFilteredList = (withShuffle = false) => {
+    if (filteredUserTracks.length === 0) return;
+    setActiveQueueKey(playlistFilter);
+    setLoopOne(false);
+    setShuffleOn(withShuffle);
+    if (withShuffle && filteredUserTracks.length > 1) {
+      const pick =
+        filteredUserTracks[
+          Math.floor(Math.random() * filteredUserTracks.length)
+        ];
+      onSelectTrack(pick);
+    } else {
+      onSelectTrack(filteredUserTracks[0]);
+    }
   };
 
   const handleSearchOrPaste = async (e: React.FormEvent) => {
@@ -216,42 +389,144 @@ export function LofiPlayer({
     const parsedLink = parseMusicUrl(raw);
     if (parsedLink && validateSafeHttpUrl(parsedLink.cleanUrl)) {
       setSearching(true);
-      let title = '';
-      let author = parsedLink.source === 'youtube' ? 'YouTube' : 'Spotify';
-      if (parsedLink.source === 'youtube') {
-        const meta = await fetchYouTubeTitle(parsedLink.cleanUrl);
-        if (meta) {
-          title = meta.title;
-          author = meta.author;
+      try {
+        // 1a. If pasting a YouTube Playlist / Mix URL (`?list=...`), expand it into an actual list of songs!
+        if (parsedLink.source === 'youtube' && parsedLink.playlistId) {
+          const seedVideo =
+            parsedLink.embedId !== parsedLink.playlistId
+              ? parsedLink.embedId
+              : '';
+          const plRes = await fetch(
+            `/api/music-search?playlist=${encodeURIComponent(
+              parsedLink.playlistId
+            )}${seedVideo ? `&v=${encodeURIComponent(seedVideo)}` : ''}`
+          );
+          if (plRes.ok) {
+            const plData = (await plRes.json()) as {
+              playlistTitle?: string;
+              tracks?: MusicSearchHit[];
+            };
+            const extractedHits = plData.tracks ?? [];
+            if (extractedHits.length > 0) {
+              const folderLabel =
+                sanitizeText(plData.playlistTitle || '', 26) || 'Playlist YT';
+              if (!customFolders.includes(folderLabel)) {
+                setCustomFolders((prev) => [...prev, folderLabel]);
+              }
+
+              const existingEmbedIdsInFolder = new Set(
+                tracks
+                  .filter((t) => t.vibeTag === folderLabel)
+                  .map((t) => t.embedId)
+              );
+
+              const nowMs = Date.now();
+              const importedBatch: MusicTrack[] = extractedHits
+                .filter((hit) => !existingEmbedIdsInFolder.has(hit.videoId))
+                .map((hit, idx) => ({
+                  id: createUuid(),
+                  source: 'youtube',
+                  url: hit.url,
+                  embedId: hit.videoId,
+                  isPlaylist: false,
+                  title: sanitizeText(hit.title, 140) || `Bài ${idx + 1}`,
+                  artistOrChannel: sanitizeText(hit.author, 80) || 'YouTube',
+                  vibeTag: folderLabel,
+                  isFavorite: playlistFilter === 'fav',
+                  authorRole: sharing.activeRole,
+                  createdAt: new Date(nowMs - idx * 10).toISOString(),
+                }));
+
+              if (importedBatch.length > 0) {
+                if (onAddTracksBatch) {
+                  onAddTracksBatch(importedBatch);
+                } else {
+                  for (const t of importedBatch) {
+                    onAddTrack(t);
+                  }
+                }
+              }
+
+              const allInFolder = [
+                ...importedBatch,
+                ...tracks.filter((t) => t.vibeTag === folderLabel),
+              ];
+              const startTrack =
+                (seedVideo &&
+                  allInFolder.find((t) => t.embedId === seedVideo)) ||
+                allInFolder[0];
+
+              setShelfTab('my_list');
+              setPlaylistFilter(folderLabel);
+              setActiveQueueKey(folderLabel);
+              setLoopOne(false);
+              if (startTrack) {
+                onSelectTrack(startTrack);
+              }
+              setQueryOrUrl('');
+              setSearchResults([]);
+              flashInfo(
+                `Đã nhập danh sách "${folderLabel}" (${allInFolder.length} bài) ✓`
+              );
+              return;
+            }
+          }
         }
+
+        // 1b. Single YouTube track, Spotify track/playlist, or private YouTube playlist fallback
+        let title = '';
+        let author = parsedLink.source === 'youtube' ? 'YouTube' : 'Spotify';
+        if (parsedLink.source === 'youtube') {
+          const meta = await fetchYouTubeTitle(parsedLink.cleanUrl);
+          if (meta) {
+            title = meta.title;
+            author = meta.author;
+          }
+        }
+        if (!title) {
+          title =
+            parsedLink.source === 'youtube'
+              ? parsedLink.isPlaylist
+                ? 'Danh sách phát YouTube'
+                : 'Bài hát YouTube'
+              : `Spotify ${parsedLink.spotifyKind || 'Playlist'}`;
+        }
+
+        const existingSame = tracks.find(
+          (t) => t.embedId === parsedLink.embedId && t.vibeTag === targetFolderTag
+        );
+        if (existingSame) {
+          setShelfTab('my_list');
+          setActiveQueueKey(playlistFilter);
+          onSelectTrack(existingSame);
+          setQueryOrUrl('');
+          return;
+        }
+
+        const newTrack: MusicTrack = {
+          id: createUuid(),
+          source: parsedLink.source,
+          url: parsedLink.cleanUrl,
+          embedId: parsedLink.embedId,
+          isPlaylist: parsedLink.isPlaylist,
+          spotifyKind: parsedLink.spotifyKind,
+          title,
+          artistOrChannel: author,
+          vibeTag: targetFolderTag,
+          isFavorite: playlistFilter === 'fav',
+          authorRole: sharing.activeRole,
+          createdAt: new Date().toISOString(),
+        };
+        onAddTrack(newTrack);
+        setShelfTab('my_list');
+        setActiveQueueKey(playlistFilter);
+        onSelectTrack(newTrack);
+        setQueryOrUrl('');
+        setSearchResults([]);
+        return;
+      } finally {
+        setSearching(false);
       }
-      if (!title) {
-        title =
-          parsedLink.source === 'youtube'
-            ? 'YouTube Lofi'
-            : `Spotify ${parsedLink.spotifyKind || 'Playlist'}`;
-      }
-      const newTrack: MusicTrack = {
-        id: createUuid(),
-        source: parsedLink.source,
-        url: parsedLink.cleanUrl,
-        embedId: parsedLink.embedId,
-        isPlaylist: parsedLink.isPlaylist,
-        spotifyKind: parsedLink.spotifyKind,
-        title,
-        artistOrChannel: author,
-        vibeTag: targetFolderTag,
-        isFavorite: true,
-        authorRole: sharing.activeRole,
-        createdAt: new Date().toISOString(),
-      };
-      onAddTrack(newTrack);
-      onSelectTrack(newTrack);
-      setShelfTab('my_list');
-      setQueryOrUrl('');
-      setSearchResults([]);
-      setSearching(false);
-      return;
     }
 
     // 2. Otherwise search songs directly inside the app!
@@ -264,17 +539,24 @@ export function LofiPlayer({
       const hits = data.hits ?? [];
       setSearchResults(hits);
       if (hits.length === 0) {
-        setErrorMsg('Không tìm thấy bài phù hợp. Bạn thử từ khóa khác hoặc dán link nhé!');
+        setErrorMsg(
+          'Không tìm thấy bài phù hợp. Bạn thử từ khóa khác hoặc dán link nhé!'
+        );
       }
     } catch {
-      setErrorMsg('Không thể tìm nhạc lúc này. Bạn có thể dán trực tiếp link YouTube/Spotify.');
+      setErrorMsg(
+        'Không thể tìm nhạc lúc này. Bạn có thể dán trực tiếp link YouTube/Spotify.'
+      );
     } finally {
       setSearching(false);
     }
   };
 
-  const buildTrackFromSearchHit = (hit: MusicSearchHit): MusicTrack => ({
-    id: createUuid(),
+  const buildTrackFromSearchHit = (
+    hit: MusicSearchHit,
+    markFavorite = false
+  ): MusicTrack => ({
+    id: `preview-${hit.videoId}`,
     source: 'youtube',
     url: hit.url,
     embedId: hit.videoId,
@@ -282,24 +564,44 @@ export function LofiPlayer({
     title: sanitizeText(hit.title, 140),
     artistOrChannel: sanitizeText(hit.author, 80),
     vibeTag: targetFolderTag,
-    isFavorite: true,
+    isFavorite: markFavorite,
     authorRole: sharing.activeRole,
     createdAt: new Date().toISOString(),
   });
 
   const handleSaveSearchHit = (hit: MusicSearchHit, alsoPlay: boolean) => {
-    const existing = tracks.find((t) => t.embedId === hit.videoId);
+    const existing = tracks.find(
+      (t) =>
+        t.embedId === hit.videoId &&
+        (playlistFilter === 'all' ||
+          playlistFilter === 'fav' ||
+          t.vibeTag === playlistFilter)
+    );
     if (existing) {
-      if (alsoPlay) onSelectTrack(existing);
+      if (playlistFilter === 'fav' && !existing.isFavorite && onUpdateTrack) {
+        onUpdateTrack({ ...existing, isFavorite: true });
+      }
+      if (alsoPlay) {
+        setActiveQueueKey(playlistFilter);
+        onSelectTrack(existing);
+      }
       return;
     }
-    const created = buildTrackFromSearchHit(hit);
+    const created: MusicTrack = {
+      ...buildTrackFromSearchHit(hit, playlistFilter === 'fav'),
+      id: createUuid(),
+    };
     onAddTrack(created);
-    if (alsoPlay) onSelectTrack(created);
+    if (alsoPlay) {
+      setActiveQueueKey(playlistFilter);
+      onSelectTrack(created);
+    }
   };
 
-  const handleSaveCuratedStation = (station: (typeof CURATED_STATIONS)[number]) => {
-    const exists = tracks.some((t) => t.embedId === station.embedId);
+  const handleSaveCuratedStation = (
+    station: (typeof CURATED_STATIONS)[number]
+  ) => {
+    const exists = tracks.find((t) => t.embedId === station.embedId);
     if (exists) {
       setShelfTab('my_list');
       return;
@@ -308,15 +610,16 @@ export function LofiPlayer({
       ...stationToTrack(station),
       id: createUuid(),
       vibeTag: targetFolderTag,
-      isFavorite: true,
+      isFavorite: playlistFilter === 'fav',
       authorRole: sharing.activeRole,
     };
     onAddTrack(newTrack);
+    flashInfo(`Đã lưu "${station.title}" vào Danh sách ✓`);
   };
 
   const handleCreatePlaylistFolder = (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = sanitizeText(newFolderInput, 24);
+    const clean = sanitizeText(newFolderInput, 26);
     if (!clean) return;
     if (!customFolders.includes(clean)) {
       setCustomFolders((prev) => [...prev, clean]);
@@ -338,38 +641,38 @@ export function LofiPlayer({
     const stateNonce = createUuid();
     window.sessionStorage.setItem('caty_spotify_state', stateNonce);
     const redirectUri = `${window.location.origin}/`;
-    const scopes = 'user-read-private playlist-read-private user-read-currently-playing';
+    const scopes =
+      'user-read-private playlist-read-private user-read-currently-playing';
     const url = `https://accounts.spotify.com/authorize?client_id=${encodeURIComponent(
       spotifyClientId
     )}&response_type=token&redirect_uri=${encodeURIComponent(
       redirectUri
-    )}&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(stateNonce)}`;
+    )}&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(
+      stateNonce
+    )}`;
     window.location.href = url;
   };
 
   const cycleSleepTimer = () => {
     const currentMin = Math.ceil(sleepRemainingSec / 60);
-    const nextOption =
-      SLEEP_OPTIONS.find((m) => m > currentMin) ?? 0;
+    const nextOption = SLEEP_OPTIONS.find((m) => m > currentMin) ?? 0;
     setSleepRemainingSec(nextOption * 60);
   };
 
-  const visibleCurated = CURATED_STATIONS.filter((s) => s.mood === curatedMood);
-
   return (
     <div
-      className={`stationery-card rounded-2xl border p-4 transition-colors ${
+      className={`stationery-card rounded-3xl border p-4 transition-colors ${
         isNight
-          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+          ? 'border-[#6f523b] bg-[#2c2119]/95 text-[#f4e8d6]'
+          : 'border-[#c69d70] bg-[#fbf5e9] text-[#382619]'
       }`}
     >
       {/* Header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#B86B4B]/15 text-[#B86B4B]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#3a75a8] text-white shadow-2xs">
             <Disc3
-              className={`h-4 w-4 ${activeTrack ? 'animate-spin' : ''}`}
+              className={`h-5 w-5 ${activeTrack ? 'animate-spin' : ''}`}
               strokeWidth={1.75}
               style={{ animationDuration: '5s' }}
             />
@@ -378,15 +681,17 @@ export function LofiPlayer({
             <h2 className="text-sm font-extrabold tracking-tight">
               Phòng Nhạc
             </h2>
-            {isSharedDuo(sharing) && (
-              <p
-                className={`text-[11px] ${
-                  isNight ? 'text-[#cbb7a1]' : 'text-[#6b5340]'
-                }`}
-              >
-                Đồng bộ bài phát cùng nhau
-              </p>
-            )}
+            <p
+              className={`text-[11px] ${
+                isNight ? 'text-[#cbb7a1]' : 'text-[#6b5340]'
+              }`}
+            >
+              {activeTrack
+                ? `Nguồn phát: ${activeQueueLabel}`
+                : isSharedDuo(sharing)
+                  ? 'Đồng bộ bài phát cùng nhau'
+                  : 'Dán link bài / cả playlist YouTube hoặc Spotify'}
+            </p>
           </div>
         </div>
 
@@ -413,7 +718,7 @@ export function LofiPlayer({
             <button
               type="button"
               onClick={handlePinSong}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#3d7c57] px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#316647]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#3d7c57] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:bg-[#316647]"
             >
               <Pin className="h-3 w-3" />
               {pinnedNotice ? 'Đã ghim!' : 'Ghim ngày'}
@@ -442,7 +747,7 @@ export function LofiPlayer({
         </div>
 
         {/* Transport Bar */}
-        <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-1.5 text-[11px]">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-white/10 pt-1.5 text-[11px]">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -464,7 +769,14 @@ export function LofiPlayer({
             ) : (
               <button
                 type="button"
-                onClick={() => handleStepTrack(1)}
+                onClick={() => {
+                  if (shelfTab === 'my_list' && filteredUserTracks.length > 0) {
+                    handlePlayFilteredList(shuffleOn);
+                  } else {
+                    setActiveQueueKey('curated');
+                    handleStepTrack(1);
+                  }
+                }}
                 className="inline-flex items-center gap-1 rounded-lg bg-[#3d7c57] px-2.5 py-1 font-bold text-white hover:opacity-90"
               >
                 <Play className="h-3 w-3 fill-current" /> Phát ngay
@@ -478,32 +790,59 @@ export function LofiPlayer({
             >
               <SkipForward className="h-3.5 w-3.5" />
             </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setLoopOne((v) => !v)}
+              title={
+                loopOne
+                  ? 'Đang lặp lại 1 bài — bấm để tự chuyển tiếp cả danh sách'
+                  : 'Đang tự chuyển bài theo danh sách — bấm để lặp 1 bài'
+              }
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold transition ${
+                loopOne
+                  ? 'bg-[#b57a29] text-white'
+                  : 'bg-white/10 text-[#d8e8dc] hover:bg-white/20'
+              }`}
+            >
+              {loopOne ? (
+                <>
+                  <Repeat1 className="h-3 w-3" /> 1 bài
+                </>
+              ) : (
+                <>
+                  <Repeat className="h-3 w-3" /> Cả list
+                </>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setShuffleOn((v) => !v)}
-              title="Phát ngẫu nhiên"
-              className={`rounded-lg px-2 py-1 transition ${
-                shuffleOn ? 'bg-[#3a75a8] text-white' : 'bg-white/10 opacity-70 hover:opacity-100'
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold transition ${
+                shuffleOn
+                  ? 'bg-[#3a75a8] text-white'
+                  : 'bg-white/10 text-[#d8e8dc] hover:bg-white/20'
               }`}
             >
-              <Shuffle className="h-3.5 w-3.5" />
+              <Shuffle className="h-3 w-3" /> Trộn
             </button>
           </div>
-
-          <span className="rounded bg-[#344939] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#a8f2b8]">
-            {activeTrack ? activeTrack.source : 'SẴN SÀNG'}
-          </span>
         </div>
       </div>
 
-      {/* Embedded Auto-Play Player */}
-      {activeTrack && activeParsed && (
-        <div className="mb-3 overflow-hidden rounded-2xl border border-[#cfb590] bg-[#1e1713] shadow-sm">
-          {activeParsed.source === 'youtube' ? (
+      {/* Embedded Player Frame */}
+      {activeTrack && activeEmbed && (
+        <div className="mb-3 overflow-hidden rounded-2xl border border-[#cfb590] bg-[#1e1713] shadow-xs">
+          {activeEmbed.source === 'youtube' ? (
             <iframe
-              key={activeTrack.id}
-              src={activeParsed.embedUrl}
+              ref={ytIframeRef}
+              key={`${activeTrack.id}-${loopOne ? 'loop1' : 'queue'}`}
+              src={activeEmbed.embedUrl}
               title={activeTrack.title}
+              onLoad={registerYoutubeBridge}
               className="h-40 w-full"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
@@ -511,7 +850,7 @@ export function LofiPlayer({
           ) : (
             <iframe
               key={activeTrack.id}
-              src={activeParsed.embedUrl}
+              src={activeEmbed.embedUrl}
               title={activeTrack.title}
               className="h-[152px] w-full bg-transparent"
               allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
@@ -521,8 +860,11 @@ export function LofiPlayer({
         </div>
       )}
 
-      {/* Unified Song Search OR Link Paste Box */}
-      <form onSubmit={(e) => void handleSearchOrPaste(e)} className="mb-3 space-y-2">
+      {/* Unified Song Search OR Playlist/Track Link Paste Box */}
+      <form
+        onSubmit={(e) => void handleSearchOrPaste(e)}
+        className="mb-3 space-y-2"
+      >
         <div className="flex gap-1.5">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 opacity-55" />
@@ -530,11 +872,11 @@ export function LofiPlayer({
               type="text"
               value={queryOrUrl}
               onChange={(e) => setQueryOrUrl(e.target.value)}
-              placeholder="Tìm tên bài hát, ca sĩ hoặc dán link..."
+              placeholder="Tìm bài hát hoặc dán link bài / cả list YouTube, Spotify..."
               className={`w-full rounded-xl border py-2 pl-8 pr-7 text-xs outline-none transition ${
                 isNight
-                  ? 'border-[#5e4635] bg-[#3a2c22] text-[#f4e8d6] placeholder:text-[#baa58f]'
-                  : 'border-[#d9c2a2] bg-white text-[#382619] placeholder:text-[#8f755e]'
+                  ? 'border-[#5e4635] bg-[#36281f] text-[#f4e8d6] placeholder:text-[#baa58f]'
+                  : 'border-[#d9c2a2] bg-[#fffaf0] text-[#382619] placeholder:text-[#8f755e]'
               }`}
             />
             {queryOrUrl && (
@@ -554,12 +896,15 @@ export function LofiPlayer({
           <button
             type="submit"
             disabled={searching}
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#3a75a8] px-3 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#2f6390] disabled:opacity-60"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#3a75a8] px-3 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#2f6390] disabled:opacity-60"
           >
-            {searching ? 'Đang tìm...' : 'Tìm / Phát'}
+            {searching ? 'Đang xử lý...' : 'Tìm / Thêm'}
           </button>
         </div>
 
+        {infoNotice && (
+          <p className="text-[11px] font-bold text-[#3d7c57]">{infoNotice}</p>
+        )}
         {errorMsg && (
           <p className="text-[11px] font-semibold text-[#c54650]">{errorMsg}</p>
         )}
@@ -567,10 +912,10 @@ export function LofiPlayer({
         {/* Instant In-App Search Results */}
         {searchResults.length > 0 && (
           <div
-            className={`rounded-2xl border p-2 space-y-1.5 ${
+            className={`space-y-1.5 rounded-2xl border p-2 ${
               isNight
                 ? 'border-[#5e4635] bg-[#221913]'
-                : 'border-[#dfcba9] bg-white'
+                : 'border-[#dfcba9] bg-[#fffaf0]'
             }`}
           >
             <div className="flex items-center justify-between px-1 text-[10px] font-bold opacity-75">
@@ -583,14 +928,23 @@ export function LofiPlayer({
                 Đóng
               </button>
             </div>
-            <div className="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
+            <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
               {searchResults.map((hit) => {
-                const alreadySaved = tracks.some((t) => t.embedId === hit.videoId);
+                const isPreviewPlaying = activeTrack?.embedId === hit.videoId;
+                const alreadySaved = tracks.some(
+                  (t) => t.embedId === hit.videoId
+                );
                 return (
                   <div
                     key={hit.videoId}
                     className={`flex items-center gap-2 rounded-xl p-1.5 text-xs ${
-                      isNight ? 'bg-[#33261d]' : 'bg-[#fbf5e9]'
+                      isPreviewPlaying
+                        ? isNight
+                          ? 'bg-[#2a4232] ring-1 ring-[#5a946a]'
+                          : 'bg-[#e2f2e6] ring-1 ring-[#6da87d]'
+                        : isNight
+                          ? 'bg-[#33261d]'
+                          : 'bg-[#f6ede0]'
                     }`}
                   >
                     <img
@@ -613,14 +967,12 @@ export function LofiPlayer({
                       title="Phát thử ngay"
                       className="rounded-lg bg-[#3a75a8] px-2 py-1 text-[10px] font-extrabold text-white hover:bg-[#2f6390]"
                     >
-                      Phát
+                      {isPreviewPlaying ? 'Đang phát' : 'Phát'}
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        handleSaveSearchHit(hit, true);
-                      }}
-                      title="Lưu vào Playlist của tôi"
+                      onClick={() => handleSaveSearchHit(hit, true)}
+                      title="Lưu vào Danh sách của tôi"
                       className={`rounded-lg px-2 py-1 text-[10px] font-extrabold text-white ${
                         alreadySaved
                           ? 'bg-[#6b5340]'
@@ -637,8 +989,12 @@ export function LofiPlayer({
         )}
       </form>
 
-      {/* Dual Shelf Switcher: Kệ đĩa có sẵn vs Playlist của tôi */}
-      <div className="mb-2.5 grid grid-cols-2 gap-1 rounded-2xl bg-black/5 p-1">
+      {/* Dual Shelf Switcher: Kệ nhạc gợi ý vs Danh sách của tôi */}
+      <div
+        className={`mb-2.5 grid grid-cols-2 gap-1 rounded-2xl p-1 ${
+          isNight ? 'bg-[#221913]' : 'bg-[#efe2cc]'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setShelfTab('curated')}
@@ -663,7 +1019,7 @@ export function LofiPlayer({
         </button>
       </div>
 
-      {/* TAB 1: Curated Mood Shelf (1-Tap Play) */}
+      {/* TAB 1: Curated Mood Shelf */}
       {shelfTab === 'curated' && (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-1">
@@ -677,7 +1033,7 @@ export function LofiPlayer({
                     ? 'bg-[#b57a29] text-white shadow-2xs'
                     : isNight
                       ? 'bg-[#382a20] text-[#efe2cf] hover:bg-[#463428]'
-                      : 'bg-white text-[#4b3525] hover:bg-[#f2e6d3]'
+                      : 'bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadbc2]'
                 }`}
               >
                 {m.emoji} {m.label}
@@ -698,13 +1054,16 @@ export function LofiPlayer({
                         ? 'border-[#5a946a] bg-[#2a4232] font-bold text-[#e7f7ec]'
                         : 'border-[#6da87d] bg-[#e2f2e6] font-bold text-[#1e482b]'
                       : isNight
-                        ? 'border-transparent bg-[#382a20] text-[#efe2cf] hover:bg-[#443327]'
-                        : 'border-[#eadbc4] bg-white text-[#382619] hover:bg-[#f7efe0]'
+                        ? 'border-transparent bg-[#36281f] text-[#efe2cf] hover:bg-[#443327]'
+                        : 'border-[#e4d2b6] bg-[#fffaf0] text-[#382619] hover:bg-[#f4ead8]'
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() => onSelectTrack(stationToTrack(station))}
+                    onClick={() => {
+                      setActiveQueueKey('curated');
+                      onSelectTrack(stationToTrack(station));
+                    }}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     {station.source === 'youtube' ? (
@@ -730,7 +1089,7 @@ export function LofiPlayer({
                   <button
                     type="button"
                     onClick={() => handleSaveCuratedStation(station)}
-                    title="Lưu vào List của tôi"
+                    title="Lưu vào Danh sách của tôi"
                     className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${
                       isSaved
                         ? 'bg-black/10 opacity-65'
@@ -746,19 +1105,19 @@ export function LofiPlayer({
         </div>
       )}
 
-      {/* TAB 2: User's Personal Playlists */}
+      {/* TAB 2: User's Personal Playlists & Favorites */}
       {shelfTab === 'my_list' && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setPlaylistFilter('all')}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
                 playlistFilter === 'all'
                   ? 'bg-[#3d7c57] text-white'
                   : isNight
-                    ? 'bg-[#382a20] text-[#efe2cf]'
-                    : 'bg-white text-[#4b3525]'
+                    ? 'bg-[#36281f] text-[#efe2cf]'
+                    : 'bg-[#f4ead8] text-[#4b3525]'
               }`}
             >
               Tất cả ({tracks.length})
@@ -766,32 +1125,35 @@ export function LofiPlayer({
             <button
               type="button"
               onClick={() => setPlaylistFilter('fav')}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
                 playlistFilter === 'fav'
                   ? 'bg-[#b95567] text-white'
                   : isNight
-                    ? 'bg-[#382a20] text-[#efe2cf]'
-                    : 'bg-white text-[#4b3525]'
+                    ? 'bg-[#36281f] text-[#efe2cf]'
+                    : 'bg-[#f4ead8] text-[#4b3525]'
               }`}
             >
-              ❤️ Yêu thích
+              ❤️ Yêu thích ({favCount})
             </button>
-            {playlistNames.map((folder) => (
-              <button
-                key={folder}
-                type="button"
-                onClick={() => setPlaylistFilter(folder)}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  playlistFilter === folder
-                    ? 'bg-[#3a75a8] text-white'
-                    : isNight
-                      ? 'bg-[#382a20] text-[#efe2cf]'
-                      : 'bg-white text-[#4b3525]'
-                }`}
-              >
-                🎵 {folder}
-              </button>
-            ))}
+            {playlistNames.map((folder) => {
+              const cnt = tracks.filter((t) => t.vibeTag === folder).length;
+              return (
+                <button
+                  key={folder}
+                  type="button"
+                  onClick={() => setPlaylistFilter(folder)}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                    playlistFilter === folder
+                      ? 'bg-[#3a75a8] text-white'
+                      : isNight
+                        ? 'bg-[#36281f] text-[#efe2cf]'
+                        : 'bg-[#f4ead8] text-[#4b3525]'
+                  }`}
+                >
+                  🎵 {folder} ({cnt})
+                </button>
+              );
+            })}
             <button
               type="button"
               onClick={() => setCreatingFolder((v) => !v)}
@@ -819,7 +1181,11 @@ export function LofiPlayer({
                 value={newFolderInput}
                 onChange={(e) => setNewFolderInput(e.target.value)}
                 placeholder="Tên playlist (vd: Nhạc ngủ, Học bài...)"
-                className="flex-1 rounded-xl border border-[#d6c09d] bg-white px-2.5 py-1 text-xs text-[#382619] outline-none"
+                className={`flex-1 rounded-xl border px-2.5 py-1 text-xs outline-none ${
+                  isNight
+                    ? 'border-[#5a4230] bg-[#36281f] text-[#f4e8d6]'
+                    : 'border-[#d6c09d] bg-[#fffaf0] text-[#382619]'
+                }`}
               />
               <button
                 type="submit"
@@ -828,6 +1194,44 @@ export function LofiPlayer({
                 Tạo
               </button>
             </form>
+          )}
+
+          {/* 1-Tap Play Entire Filtered List / Favorites Bar */}
+          {filteredUserTracks.length > 0 && (
+            <div
+              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] ${
+                isNight
+                  ? 'border-[#4d392a] bg-[#241b14]'
+                  : 'border-[#e0ccb0] bg-[#f4ead8]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1 truncate font-bold">
+                <ListMusic className="h-3.5 w-3.5 shrink-0 text-[#b57a29]" />
+                {playlistFilter === 'fav'
+                  ? `Danh sách Yêu thích (${filteredUserTracks.length})`
+                  : playlistFilter === 'all'
+                    ? `Tất cả bài đã lưu (${filteredUserTracks.length})`
+                    : `List "${playlistFilter}" (${filteredUserTracks.length})`}
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handlePlayFilteredList(false)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#3d7c57] px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-[#316647]"
+                >
+                  <Play className="h-2.5 w-2.5 fill-current" /> Phát cả list
+                </button>
+                {filteredUserTracks.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handlePlayFilteredList(true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#3a75a8] px-2 py-1 text-[10px] font-extrabold text-white hover:bg-[#2f6390]"
+                  >
+                    <Shuffle className="h-2.5 w-2.5" /> Trộn
+                  </button>
+                )}
+              </div>
+            </div>
           )}
 
           {spotifyPlaylists.length > 0 && (
@@ -847,7 +1251,7 @@ export function LofiPlayer({
                       title: pl.name,
                       artistOrChannel: 'Spotify của bạn',
                       vibeTag: 'spotify',
-                      isFavorite: true,
+                      isFavorite: false,
                       createdAt: new Date().toISOString(),
                     })
                   }
@@ -859,14 +1263,19 @@ export function LofiPlayer({
             </div>
           )}
 
-          <div className="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
             {filteredUserTracks.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#cfa97e] p-4 text-center text-xs opacity-80">
-                Chưa có bài hát nào trong mục này.
+                {playlistFilter === 'fav'
+                  ? 'Chưa có bài Yêu thích nào — bấm biểu tượng ♡ cạnh bài hát để thêm vào danh sách Yêu thích nhé!'
+                  : 'Chưa có bài hát nào trong mục này — bạn có thể tìm bài hoặc dán cả link playlist YouTube lên ô trên.'}
               </div>
             ) : (
               filteredUserTracks.map((trk) => {
                 const selected = activeTrack?.id === trk.id;
+                const hasYoutubeThumb =
+                  trk.source === 'youtube' &&
+                  /^[a-zA-Z0-9_-]{11}$/.test(trk.embedId);
                 return (
                   <div
                     key={trk.id}
@@ -876,16 +1285,19 @@ export function LofiPlayer({
                           ? 'border-[#5a946a] bg-[#2a4232] font-bold text-[#e7f7ec]'
                           : 'border-[#6da87d] bg-[#e2f2e6] font-bold text-[#1e482b]'
                         : isNight
-                          ? 'border-transparent bg-[#382a20] text-[#efe2cf] hover:bg-[#443327]'
-                          : 'border-[#eadbc4] bg-white text-[#382619] hover:bg-[#f7efe0]'
+                          ? 'border-transparent bg-[#36281f] text-[#efe2cf] hover:bg-[#443327]'
+                          : 'border-[#e4d2b6] bg-[#fffaf0] text-[#382619] hover:bg-[#f4ead8]'
                     }`}
                   >
                     <button
                       type="button"
-                      onClick={() => onSelectTrack(trk)}
+                      onClick={() => {
+                        setActiveQueueKey(playlistFilter);
+                        onSelectTrack(trk);
+                      }}
                       className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     >
-                      {trk.source === 'youtube' && !trk.isPlaylist ? (
+                      {hasYoutubeThumb ? (
                         <img
                           src={`https://i.ytimg.com/vi/${trk.embedId}/default.jpg`}
                           alt={trk.title}
@@ -899,18 +1311,59 @@ export function LofiPlayer({
                         <div className="truncate font-semibold">{trk.title}</div>
                         <div className="truncate text-[10px] opacity-65">
                           {trk.artistOrChannel}
+                          {playlistFilter === 'all' &&
+                          trk.vibeTag &&
+                          !BUILTIN_VIBE_TAGS.has(trk.vibeTag.toLowerCase())
+                            ? ` • ${trk.vibeTag}`
+                            : ''}
                         </div>
                       </div>
                     </button>
 
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {onUpdateTrack && playlistNames.length > 0 && (
+                        <select
+                          aria-label="Chuyển vào playlist"
+                          value={
+                            playlistNames.includes(trk.vibeTag)
+                              ? trk.vibeTag
+                              : ''
+                          }
+                          onChange={(e) =>
+                            onUpdateTrack({
+                              ...trk,
+                              vibeTag: e.target.value || 'chill',
+                            })
+                          }
+                          className={`max-w-[72px] truncate rounded border px-1 py-0.5 text-[10px] outline-none ${
+                            isNight
+                              ? 'border-[#5a4230] bg-[#261c15] text-[#eadbc6]'
+                              : 'border-[#dfc8a8] bg-[#f7efe0] text-[#4b3525]'
+                          }`}
+                        >
+                          <option value="">List...</option>
+                          {playlistNames.map((fn) => (
+                            <option key={fn} value={fn}>
+                              {fn}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
                       {onUpdateTrack && (
                         <button
                           type="button"
                           onClick={() =>
-                            onUpdateTrack({ ...trk, isFavorite: !trk.isFavorite })
+                            onUpdateTrack({
+                              ...trk,
+                              isFavorite: !trk.isFavorite,
+                            })
                           }
-                          title="Yêu thích"
+                          title={
+                            trk.isFavorite
+                              ? 'Bỏ khỏi Yêu thích'
+                              : 'Thêm vào Yêu thích'
+                          }
                           className="rounded p-1 hover:bg-black/10"
                         >
                           <Heart
@@ -941,25 +1394,25 @@ export function LofiPlayer({
 
       {/* Built-in Lofi Ambient Mixer */}
       <div
-        className={`mt-3 rounded-xl border p-3 ${
+        className={`mt-3 rounded-2xl border p-3 ${
           isNight
-            ? 'border-[#342D27] bg-[#25201B] text-[#EDE3D8]'
-            : 'border-[#E6DDD0] bg-[#F5EFE6] text-[#2C2520]'
+            ? 'border-[#5a4230] bg-[#241b14] text-[#f2e5d2]'
+            : 'border-[#e0ccb0] bg-[#f5ecdc] text-[#382619]'
         }`}
       >
         <div className="mb-2 flex items-center justify-between text-[11px] font-bold">
           <span className="inline-flex items-center gap-1.5">
-            <Volume2 className="h-3.5 w-3.5 text-[#B86B4B]" strokeWidth={1.75} />
-            <span>Âm thanh tự nhiên chân thực</span>
-          </span>
-          <span className="text-[10px] font-normal opacity-65">
-            Trộn đa lớp
+            <Volume2 className="h-3.5 w-3.5 text-[#b57a29]" strokeWidth={1.75} />
+            <span>Âm thanh nền</span>
           </span>
         </div>
         <div className="grid grid-cols-3 gap-2.5 text-[11px]">
           <label className="flex flex-col gap-1">
-            <span className="flex items-center gap-1 font-medium">
-              <CloudRain className="h-3 w-3 text-[#4A6FA5]" strokeWidth={1.75} />{' '}
+            <span className="flex items-center gap-1 font-semibold">
+              <CloudRain
+                className="h-3 w-3 text-[#3a75a8]"
+                strokeWidth={1.75}
+              />{' '}
               Mưa hạt nhỏ
             </span>
             <input
@@ -969,14 +1422,17 @@ export function LofiPlayer({
               step="0.05"
               value={ambient.rain}
               onChange={(e) =>
-                setAmbient((prev) => ({ ...prev, rain: Number(e.target.value) }))
+                setAmbient((prev) => ({
+                  ...prev,
+                  rain: Number(e.target.value),
+                }))
               }
-              className="accent-[#4A6FA5]"
+              className="accent-[#3a75a8]"
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="flex items-center gap-1 font-medium">
-              <Heart className="h-3 w-3 text-[#B86B4B]" strokeWidth={1.75} />{' '}
+            <span className="flex items-center gap-1 font-semibold">
+              <Heart className="h-3 w-3 text-[#c45b6d]" strokeWidth={1.75} />{' '}
               Mèo thở gừ
             </span>
             <input
@@ -986,14 +1442,17 @@ export function LofiPlayer({
               step="0.05"
               value={ambient.purr}
               onChange={(e) =>
-                setAmbient((prev) => ({ ...prev, purr: Number(e.target.value) }))
+                setAmbient((prev) => ({
+                  ...prev,
+                  purr: Number(e.target.value),
+                }))
               }
-              className="accent-[#B86B4B]"
+              className="accent-[#c45b6d]"
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="flex items-center gap-1 font-medium">
-              <Flame className="h-3 w-3 text-[#C87D32]" strokeWidth={1.75} />{' '}
+            <span className="flex items-center gap-1 font-semibold">
+              <Flame className="h-3 w-3 text-[#c87d32]" strokeWidth={1.75} />{' '}
               Củi tí tách
             </span>
             <input
@@ -1003,9 +1462,12 @@ export function LofiPlayer({
               step="0.05"
               value={ambient.fire}
               onChange={(e) =>
-                setAmbient((prev) => ({ ...prev, fire: Number(e.target.value) }))
+                setAmbient((prev) => ({
+                  ...prev,
+                  fire: Number(e.target.value),
+                }))
               }
-              className="accent-[#C87D32]"
+              className="accent-[#c87d32]"
             />
           </label>
         </div>

@@ -150,8 +150,8 @@ export function VoiceMemoCard({
     <div
       className={`stationery-card rounded-2xl border p-4 ${
         isNight
-          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
       }`}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -184,8 +184,8 @@ export function VoiceMemoCard({
           placeholder="Tên cuộn băng hoặc bài nhắn gửi..."
           className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none transition ${
             isNight
-              ? 'border-[#383028] bg-[#25201B] text-[#F2ECE4] placeholder:text-[#8E8377] focus:border-[#B86B4B]'
-              : 'border-[#E2D7C7] bg-white text-[#2C2520] placeholder:text-[#9A8E82] focus:border-[#B86B4B]'
+              ? 'border-[#5a4230] bg-[#221913] text-[#f4e8d6] placeholder:text-[#a8927c] focus:border-[#B86B4B]'
+              : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619] placeholder:text-[#8f755e] focus:border-[#B86B4B]'
           }`}
         />
 
@@ -216,8 +216,8 @@ export function VoiceMemoCard({
             onClick={() => fileInputRef.current?.click()}
             className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
               isNight
-                ? 'border-[#383028] bg-[#26211D] text-[#E6DDD2] hover:bg-[#312B25]'
-                : 'border-[#E2D7C7] bg-[#F5EFE6] text-[#4A3E34] hover:bg-[#EBE2D5]'
+                ? 'border-[#5a4230] bg-[#36281f] text-[#eadbc8] hover:bg-[#433227]'
+                : 'border-[#d8c1a0] bg-[#f4ead8] text-[#4b3525] hover:bg-[#eadcc4]'
             }`}
           >
             <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -246,8 +246,8 @@ export function VoiceMemoCard({
               key={memo.id}
               className={`rounded-xl border p-2.5 ${
                 isNight
-                  ? 'border-[#342D27] bg-[#25201B]'
-                  : 'border-[#EAE0D2] bg-white'
+                  ? 'border-[#5a4230] bg-[#36281f]'
+                  : 'border-[#dfc8a8] bg-[#f4ead8]'
               }`}
             >
               <div className="mb-1.5 flex items-center justify-between gap-2">

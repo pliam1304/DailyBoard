@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { ambientEngine } from '@/lib/audio';
 import {
   getMemberHeart,
   getMemberNickname,
@@ -156,7 +157,15 @@ export function PressedFlower({ className = '' }: { className?: string }) {
   );
 }
 
-export function PuffyWord({ text }: { text: string }) {
+export function PuffyWord({
+  text,
+  size = 'md',
+}: {
+  text: string;
+  size?: 'sm' | 'md';
+}) {
+  const [bouncingIdx, setBouncingIdx] = useState<number | null>(null);
+
   const palette = [
     'bg-[#4d8cc2] text-white border-[#366a97]',
     'bg-[#529468] text-white border-[#3a704c]',
@@ -164,21 +173,41 @@ export function PuffyWord({ text }: { text: string }) {
     'bg-[#c86d7d] text-white border-[#9d4f5d]',
   ];
 
+  const sizeCls =
+    size === 'sm'
+      ? 'h-7 w-7 rounded-[10px] border-b-[2.5px] text-xs'
+      : 'h-8 w-8 rounded-xl border-b-[3px] text-base';
+
+  const triggerBounce = (idx: number) => {
+    ambientEngine.playCapsulePop();
+    setBouncingIdx(null);
+    requestAnimationFrame(() => {
+      setBouncingIdx(idx);
+    });
+  };
+
   return (
     <div className="flex flex-wrap items-center gap-1 select-none">
       {text.split('').map((ch, idx) =>
         ch === ' ' ? (
-          <span key={`space-${idx}`} className="w-2" />
+          <span key={`space-${idx}`} className="w-1.5" />
         ) : (
-          <span
+          <button
             key={`${ch}-${idx}`}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border-b-2 text-base font-extrabold shadow-sm transition-transform hover:-translate-y-0.5 ${palette[idx % palette.length]}`}
+            type="button"
+            onClick={() => triggerBounce(idx)}
+            onAnimationEnd={() => {
+              if (bouncingIdx === idx) setBouncingIdx(null);
+            }}
+            className={`inline-flex cursor-pointer items-center justify-center font-extrabold shadow-sm transition-all duration-150 hover:-translate-y-1 hover:scale-105 active:translate-y-0.5 active:scale-92 ${sizeCls} ${
+              palette[idx % palette.length]
+            } ${bouncingIdx === idx ? 'animate-puffy-bounce' : ''}`}
             style={{
-              transform: `rotate(${idx % 2 === 0 ? -4 : 4}deg)`,
+              rotate: `${idx % 2 === 0 ? -4 : 4}deg`,
             }}
           >
             {ch}
-          </span>
+          </button>
         )
       )}
     </div>

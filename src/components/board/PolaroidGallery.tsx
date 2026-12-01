@@ -533,8 +533,8 @@ export function PolaroidGallery({
       <div
         className={`stationery-card rounded-2xl border p-4 ${
           isNight
-            ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-            : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+            ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+            : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -598,8 +598,8 @@ export function PolaroidGallery({
             placeholder="Viết chú thích cho ảnh..."
             className={`flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none transition ${
               isNight
-                ? 'border-[#383028] bg-[#25201B] text-[#F2ECE4] placeholder:text-[#8E8377] focus:border-[#B86B4B]'
-                : 'border-[#E2D7C7] bg-white text-[#2C2520] placeholder:text-[#9A8E82] focus:border-[#B86B4B]'
+                ? 'border-[#5a4230] bg-[#221913] text-[#f4e8d6] placeholder:text-[#a8927c] focus:border-[#B86B4B]'
+                : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619] placeholder:text-[#8f755e] focus:border-[#B86B4B]'
             }`}
           />
           <div className="flex flex-wrap items-center gap-1.5">
@@ -646,8 +646,8 @@ export function PolaroidGallery({
         <div
           className={`flex flex-col items-center justify-center rounded-2xl border border-dashed p-8 text-center ${
             isNight
-              ? 'border-[#383028] bg-[#1D1916]/60 text-[#B8AEA2]'
-              : 'border-[#DDD2C2] bg-[#FCF9F4]/85 text-[#6E6359]'
+              ? 'border-[#5a4230] bg-[#2c2119]/75 text-[#d9c7b2]'
+              : 'border-[#cdb08a] bg-[#fbf5e9]/85 text-[#5b432f]'
           }`}
         >
           <PressedFlower className="mb-2 opacity-80" />

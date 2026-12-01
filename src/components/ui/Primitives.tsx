@@ -96,8 +96,8 @@ export function BoostableAudioPlayer({
           boosted
             ? 'border-[#B86B4B] bg-[#B86B4B] text-white'
             : isNight
-              ? 'border-[#383028] bg-[#26211D] text-[#CFC4B8] hover:bg-[#322B25]'
-              : 'border-[#E2D7C7] bg-white text-[#5E5349] hover:bg-[#F3ECE1]'
+              ? 'border-[#5a4230] bg-[#36281f] text-[#e6d5bf] hover:bg-[#433227]'
+              : 'border-[#d5bc99] bg-[#f7efe0] text-[#5b432f] hover:bg-[#efe2ca]'
         }`}
       >
         <Volume2 className="h-3 w-3" strokeWidth={1.75} />
@@ -141,8 +141,8 @@ export function VisibilityToggle({
             ? 'border-[#6b5344] bg-[#332720] text-[#f2d2be]'
             : 'border-[#e4cab8] bg-[#fdf3ec] text-[#9a4f32]'
           : isNight
-            ? 'border-white/10 bg-white/5 text-[#b8afa6] hover:bg-white/10'
-            : 'border-[#e6ded2] bg-[#f7f3ec] text-[#6b5d50] hover:bg-[#efe8dc]'
+            ? 'border-[#5a4230] bg-[#36281f] text-[#d9c7b2] hover:bg-[#433227]'
+            : 'border-[#d8c1a0] bg-[#f4ead8] text-[#5b432f] hover:bg-[#eadcc4]'
       }`}
     >
       {isSolo ? (
@@ -182,15 +182,15 @@ export function BottomSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className={`w-full ${maxWidthClass} max-h-[86vh] overflow-y-auto rounded-t-[26px] border p-4 pb-7 shadow-2xl sm:rounded-[24px] sm:p-5 ${
           isNight
-            ? 'border-white/10 bg-[#1E1B18] text-[#F2EAE0]'
-            : 'border-[#E6DED2] bg-[#FAF7F2] text-[#2C241E]'
+            ? 'border-[#5a4230] bg-[#261c15] text-[#f4e8d6]'
+            : 'border-[#d5bc99] bg-[#f7efe0] text-[#382619]'
         }`}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-current/15 sm:hidden" />

@@ -66,8 +66,8 @@ export function MiniCapsuleJarCard({
     <div
       className={`stationery-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition ${
         isNight
-          ? 'border-[#302A24] bg-[#1D1916] text-[#F2ECE4]'
-          : 'border-[#E6DDD0] bg-[#FCF9F4] text-[#2C2520]'
+          ? 'border-[#614835] bg-[#2c2119] text-[#f4e8d6]'
+          : 'border-[#d5bc99] bg-[#fbf5e9] text-[#382619]'
       }`}
     >
       <button
