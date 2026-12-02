@@ -548,6 +548,13 @@ export function CatyBoardApp() {
     };
   }, [repo, hydrateCloudUserBoard, applyLoadedStore]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void import('@/components/cat/CatWardrobeModal');
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Global Cmd+K / Ctrl+K shortcut for instant search & Cmd+Shift+L for Privacy Shield
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1687,6 +1694,61 @@ export function CatyBoardApp() {
     }
   };
 
+  const handleRenamePlaylist = (oldName: string, newName: string) => {
+    const affected = store.tracks.filter((t) => t.vibeTag === oldName);
+    if (affected.length === 0) return;
+    updateStore((prev) => ({
+      ...prev,
+      tracks: prev.tracks.map((t) =>
+        t.vibeTag === oldName ? { ...t, vibeTag: newName } : t
+      ),
+    }));
+    for (const trk of affected) {
+      queueSync({
+        id: `trk-${trk.id}`,
+        kind: 'upsert_track',
+        track: { ...trk, vibeTag: newName },
+      });
+    }
+  };
+
+  const handleDeletePlaylist = (name: string, deleteTracks: boolean) => {
+    const affected = store.tracks.filter((t) => t.vibeTag === name);
+    if (affected.length === 0) return;
+    if (deleteTracks) {
+      const removedIds = new Set(affected.map((t) => t.id));
+      updateStore((prev) => ({
+        ...prev,
+        tracks: prev.tracks.filter((t) => !removedIds.has(t.id)),
+      }));
+      if (activeTrack && removedIds.has(activeTrack.id)) {
+        setActiveTrack(null);
+      }
+      for (const trk of affected) {
+        queueSync({
+          id: `trk-${trk.id}`,
+          kind: 'delete_track',
+          itemId: trk.id,
+        });
+      }
+      return;
+    }
+
+    updateStore((prev) => ({
+      ...prev,
+      tracks: prev.tracks.map((t) =>
+        t.vibeTag === name ? { ...t, vibeTag: 'chill' } : t
+      ),
+    }));
+    for (const trk of affected) {
+      queueSync({
+        id: `trk-${trk.id}`,
+        kind: 'upsert_track',
+        track: { ...trk, vibeTag: 'chill' },
+      });
+    }
+  };
+
   const handleStepMiniPlayerNext = () => {
     if (stepMusicQueueRef.current) {
       stepMusicQueueRef.current();
@@ -2281,6 +2343,8 @@ export function CatyBoardApp() {
                     track: updated,
                   });
                 }}
+                onRenamePlaylist={handleRenamePlaylist}
+                onDeletePlaylist={handleDeletePlaylist}
                 onRemoveTrack={(id) => {
                   updateStore((prev) => ({
                     ...prev,

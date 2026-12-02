@@ -2069,11 +2069,11 @@ export function CapsuleJarModal({
               rows={4}
               value={contentDraft}
               onChange={(e) => setContentDraft(e.target.value)}
-              placeholder="Viết lời nhắn cuộn vào viên thuốc... (Hoặc cứ để trống rồi bấm Thả vào lọ để tự trộn bốc mù: Thuốc độc 😈, Thuốc cảm, Thuốc xoa dịu...)"
+              placeholder="Viết lời nhắn... (để trống để tự trộn viên bốc mù)"
               className={`w-full resize-none rounded-2xl border p-3 text-xs leading-relaxed outline-none ${
                 isNight
                   ? 'border-[#5a4230] bg-[#32251c] text-[#f4e8d6] placeholder:text-[#b39b82]'
-                  : 'border-[#d8c1a0] bg-white text-[#382619] placeholder:text-[#967c63]'
+                  : 'border-[#d8c1a0] bg-[#fdf9f0] text-[#382619] placeholder:text-[#967c63]'
               }`}
             />
 
@@ -2082,7 +2082,7 @@ export function CapsuleJarModal({
               className={`space-y-2 rounded-2xl border p-3 text-xs ${
                 isNight
                   ? 'border-[#5a4230] bg-[#32251c]'
-                  : 'border-[#dfcba9] bg-white/80'
+                  : 'border-[#dfcba9] bg-[#f4ead8]'
               }`}
             >
               <label className="flex cursor-pointer items-center justify-between gap-2">
@@ -2090,12 +2090,7 @@ export function CapsuleJarModal({
                   <Lock className="h-3.5 w-3.5 text-[#3d7c57]" />
                   {isDuo
                     ? 'Khóa riêng tư cho riêng tôi'
-                    : 'Khóa bảo mật viên thuốc này'}
-                  {journalPin && (
-                    <span className="rounded-full bg-[#eef7f0] px-2 py-0.5 text-[10px] font-extrabold text-[#255935]">
-                      Mã hóa AES-256
-                    </span>
-                  )}
+                    : 'Khóa riêng tư bằng mã PIN'}
                 </span>
                 <input
                   type="checkbox"
@@ -2703,11 +2698,8 @@ export function CapsuleJarModal({
                           : 'border-[#DFC4AA] bg-[#FAF1E6] text-[#5C3D28] hover:bg-[#F3E4D2]'
                       }`}
                     >
-                      <Dices className="h-3.5 w-3.5 text-[#B86B4B]" />
-                      <span>
-                        Trộn thêm 1 viên bốc mù (Thuốc độc 😈 • Thuốc cảm • Xoa
-                        dịu)
-                      </span>
+                      <Dices className="h-3.5 w-3.5 shrink-0 text-[#B86B4B]" />
+                      <span>Trộn viên bốc mù</span>
                     </button>
                   </div>
                 </div>

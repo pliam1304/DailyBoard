@@ -90,10 +90,12 @@ import {
 import {
   decodeCatOutfitToken,
   encodeCatOutfitToken,
+  getBlenderSpriteUrl,
   getCatOutfitFromProfile,
   getClosetUnlockState,
   makeDecorItemKey,
   makeWardrobeItemKey,
+  OUTFIT_PRESETS,
   randomizeCatOutfit,
   WARDROBE_ITEMS,
   withUnlockedClosetKey,
@@ -831,7 +833,12 @@ test('Mystery Pills (Bốc mù / Ngựa) provide rich blank-capsule fallbacks cl
 });
 
 test('Cat Wardrobe 45-degree closet encodes, decodes, and updates Cat 1 & Cat 2 outfits losslessly', () => {
-  assert.ok(WARDROBE_ITEMS.length >= 45);
+  assert.ok(WARDROBE_ITEMS.length >= 65);
+  assert.ok(OUTFIT_PRESETS.length >= 10);
+  assert.equal(
+    getBlenderSpriteUrl('thumb', 'body', 'ao-dai-tet'),
+    '/cat-closet/thumb/body/ao-dai-tet.webp'
+  );
   assert.ok(WARDROBE_ITEMS.some((i) => i.styleTag === 'masc'));
   assert.ok(WARDROBE_ITEMS.some((i) => i.styleTag === 'fem'));
   assert.ok(WARDROBE_ITEMS.some((i) => i.styleTag === 'unisex'));

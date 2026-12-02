@@ -18,6 +18,7 @@ import {
   isSharedDuo,
 } from '@/lib/sharing';
 import { MOOD_META, WEATHER_META } from '@/components/decor/ScrapbookDecor';
+import { ClayMirrorFrontCatSvg } from './CatClosetArtwork';
 import type {
   BoardSharingState,
   CatDecorId,
@@ -86,7 +87,6 @@ function CozyCatSvg({
 }) {
   const effectiveFur = outfit?.furHex || furColor;
   const isDarkFur = effectiveFur.toLowerCase() === '#3d3c42';
-  const strokeHex = isDarkFur ? '#1e1b18' : '#423022';
   const featureHex = isDarkFur ? '#f5efe6' : '#423022';
 
   const headItem =
@@ -104,10 +104,6 @@ function CozyCatSvg({
   const neckItem =
     outfit && outfit.neck !== 'none'
       ? getWardrobeItem('neck', outfit.neck)
-      : undefined;
-  const propItem =
-    outfit && outfit.prop !== 'none'
-      ? getWardrobeItem('prop', outfit.prop)
       : undefined;
 
   const showHeadphones = isPlayingMusic || outfit?.head === 'headphones';
@@ -177,327 +173,35 @@ function CozyCatSvg({
     );
   }
 
+  const resolvedOutfit: CatOutfit = {
+    head: showBeanie ? 'beanie' : outfit?.head || 'none',
+    face: outfit?.face || 'none',
+    body: outfit?.body || 'none',
+    neck:
+      outfit?.neck && outfit.neck !== 'none'
+        ? outfit.neck
+        : catStyle !== 'doodle' && (!outfit || outfit.body === 'none')
+          ? 'red-scarf'
+          : 'none',
+    prop: outfit?.prop || 'none',
+    furHex: effectiveFur,
+  };
+
+  void scarfColor;
+
   return (
     <svg
       width={width}
       height={height}
-      viewBox="0 0 140 112"
-      className="animate-float-slow drop-shadow-xs transition-transform group-hover:scale-105"
+      viewBox="0 0 132 114"
+      className="animate-float-slow drop-shadow-xs transition-transform group-hover:scale-105 overflow-visible"
     >
-      {/* Angel wings prop behind cat */}
-      {outfit?.prop === 'angel-wings' && (
-        <g opacity="0.92">
-          <path
-            d="M36 74 C14 64 12 86 34 88 Z"
-            fill="#ffffff"
-            stroke="#c7d6e6"
-            strokeWidth="2"
-          />
-          <path
-            d="M93 74 C115 64 117 86 95 88 Z"
-            fill="#ffffff"
-            stroke="#c7d6e6"
-            strokeWidth="2"
-          />
-        </g>
-      )}
-
-      <path
-        d="M102 88 C122 86 128 66 118 58"
-        fill="none"
-        stroke={strokeHex}
-        strokeWidth="4"
-        strokeLinecap="round"
-        className="cat-tail"
+      <ClayMirrorFrontCatSvg
+        outfit={resolvedOutfit}
+        mood={mood}
+        forceHeadphones={isPlayingMusic}
+        transform="translate(66, 54)"
       />
-      {showHeadphones && (
-        <path
-          d="M32 52 C32 16 96 16 96 52"
-          fill="none"
-          stroke={headItem?.secondaryHex || headphoneColor}
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-      )}
-      <path
-        d="M34 94 C32 66 36 44 43 32 L54 44 C61 42 68 42 75 44 L86 32 C93 44 97 66 95 94 Z"
-        fill={effectiveFur}
-        stroke={strokeHex}
-        strokeWidth="3.2"
-        strokeLinejoin="round"
-      />
-
-      {/* Body outfit overlay */}
-      {bodyItem && (
-        <g>
-          <path
-            d="M35 76 Q64.5 81 94 76 L95 94 L34 94 Z"
-            fill={bodyItem.primaryHex}
-            stroke={strokeHex}
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
-          {bodyItem.secondaryHex && (
-            <path
-              d="M54 78 L64.5 88 L75 78"
-              fill="none"
-              stroke={bodyItem.secondaryHex}
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-        </g>
-      )}
-
-      <path d="M44 37 L48 44 L41 44 Z" fill="#f3b6bc" opacity="0.85" />
-      <path d="M84 37 L87 44 L80 44 Z" fill="#f3b6bc" opacity="0.85" />
-
-      {showHeadphones && (
-        <>
-          <rect
-            x="26"
-            y="47"
-            width="10"
-            height="18"
-            rx="5"
-            fill={headItem?.secondaryHex || headphoneColor}
-            stroke={strokeHex}
-            strokeWidth="2.4"
-          />
-          <rect
-            x="92"
-            y="47"
-            width="10"
-            height="18"
-            rx="5"
-            fill={headItem?.secondaryHex || headphoneColor}
-            stroke={strokeHex}
-            strokeWidth="2.4"
-          />
-        </>
-      )}
-
-      {mood === 'sleepy' ? (
-        <>
-          <path
-            d="M48 59 Q53 63 58 59"
-            fill="none"
-            stroke={featureHex}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-          <path
-            d="M71 59 Q76 63 81 59"
-            fill="none"
-            stroke={featureHex}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-        </>
-      ) : mood === 'happy' || mood === 'love' ? (
-        <>
-          <path
-            d="M48 60 Q53 54 58 60"
-            fill="none"
-            stroke={featureHex}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-          <path
-            d="M71 60 Q76 54 81 60"
-            fill="none"
-            stroke={featureHex}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-        </>
-      ) : (
-        <>
-          <circle cx="53" cy="59" r="3" fill={featureHex} />
-          <circle cx="76" cy="59" r="3" fill={featureHex} />
-          <circle
-            cx="54"
-            cy="58"
-            r="1"
-            fill={isDarkFur ? '#3d3c42' : '#ffffff'}
-          />
-          <circle
-            cx="77"
-            cy="58"
-            r="1"
-            fill={isDarkFur ? '#3d3c42' : '#ffffff'}
-          />
-        </>
-      )}
-
-      {/* Face Accessories */}
-      {outfit?.face === 'round-glasses' && (
-        <g stroke="#594433" strokeWidth="2" fill="rgba(255,255,255,0.2)">
-          <circle cx="53" cy="59" r="6.5" />
-          <circle cx="76" cy="59" r="6.5" />
-          <line x1="59.5" y1="59" x2="69.5" y2="59" />
-        </g>
-      )}
-      {outfit?.face === 'sunglasses' && (
-        <g>
-          <rect x="45" y="54" width="16" height="9" rx="3" fill="#242429" stroke="#d4af37" strokeWidth="1.5" />
-          <rect x="68" y="54" width="16" height="9" rx="3" fill="#242429" stroke="#d4af37" strokeWidth="1.5" />
-          <line x1="61" y1="57" x2="68" y2="57" stroke="#d4af37" strokeWidth="1.8" />
-        </g>
-      )}
-      {outfit?.face === 'heart-glasses' && (
-        <g fill="rgba(227,107,132,0.45)" stroke="#d14b68" strokeWidth="1.8">
-          <circle cx="53" cy="59" r="6" />
-          <circle cx="76" cy="59" r="6" />
-          <line x1="59" y1="59" x2="70" y2="59" />
-        </g>
-      )}
-      {outfit?.face === 'monocle' && (
-        <circle cx="76" cy="59" r="6.5" fill="rgba(255,255,255,0.22)" stroke="#d9a441" strokeWidth="2" />
-      )}
-      {outfit?.face === 'bandaid' && (
-        <rect x="74" y="63" width="10" height="4.5" rx="2" transform="rotate(-14 79 65)" fill="#e8c39e" stroke="#8a6240" strokeWidth="1.2" />
-      )}
-      {outfit?.face === 'star-cheek' && (
-        <circle cx="83" cy="65" r="3.2" fill="#f2c44e" />
-      )}
-
-      <ellipse
-        cx="46"
-        cy="65"
-        rx={outfit?.face === 'blush-cheeks' ? '6' : '4.5'}
-        ry={outfit?.face === 'blush-cheeks' ? '3.4' : '2.5'}
-        fill="#f4b2b9"
-        opacity="0.85"
-      />
-      <ellipse
-        cx="83"
-        cy="65"
-        rx={outfit?.face === 'blush-cheeks' ? '6' : '4.5'}
-        ry={outfit?.face === 'blush-cheeks' ? '3.4' : '2.5'}
-        fill="#f4b2b9"
-        opacity="0.85"
-      />
-      <path
-        d="M61 64 Q64.5 68 68 64"
-        fill="none"
-        stroke={featureHex}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M64.5 66 Q61 71 57 69 M64.5 66 Q68 71 72 69"
-        fill="none"
-        stroke={featureHex}
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M28 58 L41 61 M27 65 L40 65 M101 58 L88 61 M102 65 L89 65"
-        stroke={strokeHex}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-
-      {/* Neck / Scarf */}
-      {(neckItem || catStyle !== 'doodle') && (
-        <g>
-          <path
-            d="M42 75 Q64.5 82 87 75 L85 81 Q64.5 87 44 81 Z"
-            fill={neckItem ? neckItem.primaryHex : scarfColor}
-            stroke={strokeHex}
-            strokeWidth="2"
-          />
-          {outfit?.neck === 'gold-bell' && (
-            <circle cx="64.5" cy="83" r="3.8" fill="#f2c14e" stroke={strokeHex} strokeWidth="1.5" />
-          )}
-          {outfit?.neck === 'bowtie' && (
-            <path d="M58 78 L71 84 L71 78 L58 84 Z" fill="#b84b5c" stroke={strokeHex} strokeWidth="1.4" />
-          )}
-        </g>
-      )}
-
-      {/* Headwear */}
-      {showBeanie && (
-        <g>
-          <path
-            d="M44 42 C46 24 83 24 85 42 Z"
-            fill={headItem?.primaryHex || '#d4727e'}
-            stroke={strokeHex}
-            strokeWidth="2.2"
-          />
-          <rect
-            x="42"
-            y="39"
-            width="45"
-            height="7"
-            rx="3.5"
-            fill={headItem?.secondaryHex || '#f4d092'}
-            stroke={strokeHex}
-            strokeWidth="1.8"
-          />
-          <circle cx="64.5" cy="23" r="4.5" fill="#fffaf0" stroke={strokeHex} strokeWidth="1.8" />
-        </g>
-      )}
-      {outfit?.head === 'beret' && (
-        <ellipse cx="66" cy="34" rx="22" ry="8" transform="rotate(-8 66 34)" fill="#b85d43" stroke={strokeHex} strokeWidth="2" />
-      )}
-      {outfit?.head === 'cap' && (
-        <g>
-          <path d="M44 40 C46 25 83 25 85 40 Z" fill="#3d6b8c" stroke={strokeHex} strokeWidth="2" />
-          <path d="M62 39 L97 42 L84 44 Z" fill="#25445c" stroke={strokeHex} strokeWidth="1.8" />
-        </g>
-      )}
-      {outfit?.head === 'crown' && (
-        <path
-          d="M50 40 L48 25 L58 33 L64.5 22 L71 33 L81 25 L79 40 Z"
-          fill="#f0c24f"
-          stroke={strokeHex}
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-      )}
-      {outfit?.head === 'ribbon' && (
-        <g>
-          <path d="M53 36 L43 29 L45 41 Z M53 36 L63 29 L61 41 Z" fill="#e07a8c" stroke={strokeHex} strokeWidth="1.6" />
-          <circle cx="53" cy="36" r="3" fill="#b34b5e" />
-        </g>
-      )}
-      {outfit?.head === 'bunny-ears' && (
-        <g>
-          <ellipse cx="55" cy="22" rx="4.5" ry="13" fill="#fff5f7" stroke={strokeHex} strokeWidth="1.8" />
-          <ellipse cx="74" cy="22" rx="4.5" ry="13" fill="#fff5f7" stroke={strokeHex} strokeWidth="1.8" />
-        </g>
-      )}
-      {outfit?.head === 'straw-hat' && (
-        <g>
-          <ellipse cx="64.5" cy="38" rx="29" ry="6" fill="#e8cb8e" stroke={strokeHex} strokeWidth="1.8" />
-          <path d="M48 37 C50 24 79 24 81 37 Z" fill="#e8cb8e" stroke={strokeHex} strokeWidth="1.8" />
-        </g>
-      )}
-      {outfit?.head === 'wizard-hat' && (
-        <g>
-          <ellipse cx="64.5" cy="39" rx="26" ry="5" fill="#4e3d73" stroke={strokeHex} strokeWidth="1.8" />
-          <path d="M49 38 L65 12 L80 38 Z" fill="#4e3d73" stroke={strokeHex} strokeWidth="1.8" />
-        </g>
-      )}
-      {outfit?.head === 'daisy-clip' && (
-        <g>
-          <circle cx="82" cy="39" r="5.5" fill="#ffffff" stroke={strokeHex} strokeWidth="1.4" />
-          <circle cx="82" cy="39" r="2.2" fill="#f2be42" />
-        </g>
-      )}
-
-      <ellipse cx="52" cy="94" rx="7" ry="4.5" fill={effectiveFur} stroke={strokeHex} strokeWidth="2.4" />
-      <ellipse cx="77" cy="94" rx="7" ry="4.5" fill={effectiveFur} stroke={strokeHex} strokeWidth="2.4" />
-
-      {/* Handheld prop emoji badge */}
-      {propItem && propItem.id !== 'angel-wings' && (
-        <text x="95" y="92" fontSize="18">
-          {propItem.emoji}
-        </text>
-      )}
     </svg>
   );
 }
@@ -704,10 +408,10 @@ export function CatCompanion({
               <button
                 type="button"
                 onClick={() => onOpenWardrobe('body')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#b57a29] px-3 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#99651f]"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#b57a29] px-3 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#99651f] focus:outline-none"
               >
-                <Shirt className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Kho đồ • {availableFish}🐟</span>
+                <Shirt className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span>Kho đồ · {availableFish}🐟</span>
               </button>
             )}
           </div>
@@ -925,24 +629,25 @@ export function CatCompanion({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               {onOpenWardrobe && (
                 <button
                   type="button"
                   onClick={() => onOpenWardrobe('body')}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#b57a29] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#99651f]"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#b57a29] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#99651f] focus:outline-none"
                 >
-                  <Shirt className="h-3 w-3" strokeWidth={1.75} /> Kho đồ •{' '}
-                  {availableFish}🐟
+                  <Shirt className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                  <span>Kho đồ · {availableFish}🐟</span>
                 </button>
               )}
               {isDuo && onSendHeartPing && (
                 <button
                   type="button"
                   onClick={onSendHeartPing}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#c45b6d] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#ad4c5d]"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#c45b6d] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-[#ad4c5d] focus:outline-none"
                 >
-                  <Heart className="h-3 w-3" strokeWidth={1.75} /> Gửi ♡
+                  <Heart className="h-3 w-3 shrink-0" strokeWidth={1.85} />
+                  <span>Gửi</span>
                 </button>
               )}
             </div>

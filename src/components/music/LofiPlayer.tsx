@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CloudRain,
   Disc3,
   ExternalLink,
@@ -11,6 +12,7 @@ import {
   ListMusic,
   Moon,
   Music2,
+  Pencil,
   Pin,
   Play,
   Repeat,
@@ -54,6 +56,8 @@ interface LofiPlayerProps {
   onAddTrack: (track: MusicTrack) => void;
   onAddTracksBatch?: (tracks: MusicTrack[]) => void;
   onUpdateTrack?: (track: MusicTrack) => void;
+  onRenamePlaylist?: (oldName: string, newName: string) => void;
+  onDeletePlaylist?: (name: string, deleteTracks: boolean) => void;
   onRemoveTrack: (id: string) => void;
   onPinSongToDay: (track: MusicTrack) => void;
   onRegisterStepNext?: (stepFn: () => void) => void;
@@ -80,6 +84,8 @@ export function LofiPlayer({
   onAddTrack,
   onAddTracksBatch,
   onUpdateTrack,
+  onRenamePlaylist,
+  onDeletePlaylist,
   onRemoveTrack,
   onPinSongToDay,
   onRegisterStepNext,
@@ -98,6 +104,11 @@ export function LofiPlayer({
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderInput, setNewFolderInput] = useState('');
   const [customFolders, setCustomFolders] = useState<string[]>([]);
+  const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
+  const [renameInput, setRenameInput] = useState('');
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(
+    null
+  );
 
   const [queryOrUrl, setQueryOrUrl] = useState('');
   const [searching, setSearching] = useState(false);
@@ -619,14 +630,82 @@ export function LofiPlayer({
 
   const handleCreatePlaylistFolder = (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = sanitizeText(newFolderInput, 26);
+    const clean = sanitizeText(newFolderInput, 36);
     if (!clean) return;
     if (!customFolders.includes(clean)) {
       setCustomFolders((prev) => [...prev, clean]);
     }
     setPlaylistFilter(clean);
+    setRenamingFolder(null);
+    setConfirmDeleteFolder(null);
     setNewFolderInput('');
     setCreatingFolder(false);
+  };
+
+  const handleCommitRenameFolder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renamingFolder) return;
+    const oldName = renamingFolder;
+    const clean = sanitizeText(renameInput, 36);
+    if (
+      !clean ||
+      clean.toLowerCase() === 'all' ||
+      clean.toLowerCase() === 'fav' ||
+      BUILTIN_VIBE_TAGS.has(clean.toLowerCase())
+    ) {
+      setErrorMsg('Tên list không hợp lệ hoặc trùng tên hệ thống.');
+      return;
+    }
+    if (clean === oldName) {
+      setRenamingFolder(null);
+      return;
+    }
+    setErrorMsg('');
+    setCustomFolders((prev) => {
+      const next = prev.map((f) => (f === oldName ? clean : f));
+      if (!next.includes(clean)) next.push(clean);
+      return Array.from(new Set(next));
+    });
+    if (onRenamePlaylist) {
+      onRenamePlaylist(oldName, clean);
+    } else if (onUpdateTrack) {
+      for (const t of tracks) {
+        if (t.vibeTag === oldName) {
+          onUpdateTrack({ ...t, vibeTag: clean });
+        }
+      }
+    }
+    if (playlistFilter === oldName) setPlaylistFilter(clean);
+    if (activeQueueKey === oldName) setActiveQueueKey(clean);
+    setRenamingFolder(null);
+    setRenameInput('');
+    flashInfo(`Đã đổi tên thành "${clean}" ✓`);
+  };
+
+  const handleDeleteFolder = (folderName: string, deleteTracks: boolean) => {
+    setCustomFolders((prev) => prev.filter((f) => f !== folderName));
+    if (onDeletePlaylist) {
+      onDeletePlaylist(folderName, deleteTracks);
+    } else {
+      for (const t of tracks) {
+        if (t.vibeTag === folderName) {
+          if (deleteTracks) {
+            onRemoveTrack(t.id);
+          } else if (onUpdateTrack) {
+            onUpdateTrack({ ...t, vibeTag: 'chill' });
+          }
+        }
+      }
+    }
+    if (playlistFilter === folderName) setPlaylistFilter('all');
+    if (activeQueueKey === folderName) setActiveQueueKey('all');
+    setConfirmDeleteFolder(null);
+    setRenamingFolder(null);
+    flashInfo(
+      deleteTracks
+        ? `Đã xóa list "${folderName}" và các bài trong đó`
+        : `Đã xóa list "${folderName}" (giữ lại bài hát)`
+    );
   };
 
   const handlePinSong = () => {
@@ -1111,7 +1190,11 @@ export function LofiPlayer({
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
-              onClick={() => setPlaylistFilter('all')}
+              onClick={() => {
+                setPlaylistFilter('all');
+                setRenamingFolder(null);
+                setConfirmDeleteFolder(null);
+              }}
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
                 playlistFilter === 'all'
                   ? 'bg-[#3d7c57] text-white'
@@ -1124,7 +1207,11 @@ export function LofiPlayer({
             </button>
             <button
               type="button"
-              onClick={() => setPlaylistFilter('fav')}
+              onClick={() => {
+                setPlaylistFilter('fav');
+                setRenamingFolder(null);
+                setConfirmDeleteFolder(null);
+              }}
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
                 playlistFilter === 'fav'
                   ? 'bg-[#b95567] text-white'
@@ -1141,7 +1228,11 @@ export function LofiPlayer({
                 <button
                   key={folder}
                   type="button"
-                  onClick={() => setPlaylistFilter(folder)}
+                  onClick={() => {
+                    setPlaylistFilter(folder);
+                    setRenamingFolder(null);
+                    setConfirmDeleteFolder(null);
+                  }}
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
                     playlistFilter === folder
                       ? 'bg-[#3a75a8] text-white'
@@ -1196,41 +1287,159 @@ export function LofiPlayer({
             </form>
           )}
 
-          {/* 1-Tap Play Entire Filtered List / Favorites Bar */}
-          {filteredUserTracks.length > 0 && (
+          {/* 1-Tap Play Entire Filtered List / Favorites + Rename & Delete Playlist Controls */}
+          {(filteredUserTracks.length > 0 ||
+            (playlistFilter !== 'all' && playlistFilter !== 'fav')) && (
             <div
-              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] ${
+              className={`space-y-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] ${
                 isNight
                   ? 'border-[#4d392a] bg-[#241b14]'
                   : 'border-[#e0ccb0] bg-[#f4ead8]'
               }`}
             >
-              <span className="inline-flex items-center gap-1 truncate font-bold">
-                <ListMusic className="h-3.5 w-3.5 shrink-0 text-[#b57a29]" />
-                {playlistFilter === 'fav'
-                  ? `Danh sách Yêu thích (${filteredUserTracks.length})`
-                  : playlistFilter === 'all'
-                    ? `Tất cả bài đã lưu (${filteredUserTracks.length})`
-                    : `List "${playlistFilter}" (${filteredUserTracks.length})`}
-              </span>
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => handlePlayFilteredList(false)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#3d7c57] px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-[#316647]"
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex min-w-0 items-center gap-1 truncate font-bold">
+                  <ListMusic className="h-3.5 w-3.5 shrink-0 text-[#b57a29]" />
+                  <span className="truncate">
+                    {playlistFilter === 'fav'
+                      ? `Yêu thích (${filteredUserTracks.length})`
+                      : playlistFilter === 'all'
+                        ? `Tất cả bài (${filteredUserTracks.length})`
+                        : `${playlistFilter} (${filteredUserTracks.length})`}
+                  </span>
+                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  {filteredUserTracks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handlePlayFilteredList(false)}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#3d7c57] px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-[#316647]"
+                    >
+                      <Play className="h-2.5 w-2.5 fill-current" /> Phát cả list
+                    </button>
+                  )}
+                  {filteredUserTracks.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handlePlayFilteredList(true)}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#3a75a8] px-2 py-1 text-[10px] font-extrabold text-white hover:bg-[#2f6390]"
+                    >
+                      <Shuffle className="h-2.5 w-2.5" /> Trộn
+                    </button>
+                  )}
+                  {playlistFilter !== 'all' && playlistFilter !== 'fav' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteFolder(null);
+                          if (renamingFolder === playlistFilter) {
+                            setRenamingFolder(null);
+                          } else {
+                            setRenamingFolder(playlistFilter);
+                            setRenameInput(playlistFilter);
+                          }
+                        }}
+                        title="Đổi tên list"
+                        className={`rounded-lg p-1.5 transition ${
+                          isNight
+                            ? 'bg-[#36281f] text-[#eadbc6] hover:bg-[#463428]'
+                            : 'bg-[#e8dac2] text-[#4b3525] hover:bg-[#decbb0]'
+                        }`}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingFolder(null);
+                          if (filteredUserTracks.length === 0) {
+                            handleDeleteFolder(playlistFilter, false);
+                          } else {
+                            setConfirmDeleteFolder((prev) =>
+                              prev === playlistFilter ? null : playlistFilter
+                            );
+                          }
+                        }}
+                        title="Xóa list"
+                        className="rounded-lg bg-[#b8524b]/15 p-1.5 text-[#c85a53] transition hover:bg-[#b8524b] hover:text-white"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Inline Rename Playlist Form */}
+              {renamingFolder && renamingFolder === playlistFilter && (
+                <form
+                  onSubmit={handleCommitRenameFolder}
+                  className="flex items-center gap-1.5 pt-0.5"
                 >
-                  <Play className="h-2.5 w-2.5 fill-current" /> Phát cả list
-                </button>
-                {filteredUserTracks.length > 1 && (
+                  <input
+                    type="text"
+                    autoFocus
+                    value={renameInput}
+                    onChange={(e) => setRenameInput(e.target.value)}
+                    placeholder="Tên mới cho list..."
+                    className={`min-w-0 flex-1 rounded-lg border px-2 py-1 text-xs outline-none ${
+                      isNight
+                        ? 'border-[#5a4230] bg-[#36281f] text-[#f4e8d6]'
+                        : 'border-[#d6c09d] bg-[#fdf9f0] text-[#382619]'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-[#3d7c57] px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-[#316647]"
+                  >
+                    <Check className="h-3 w-3" /> Lưu
+                  </button>
                   <button
                     type="button"
-                    onClick={() => handlePlayFilteredList(true)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#3a75a8] px-2 py-1 text-[10px] font-extrabold text-white hover:bg-[#2f6390]"
+                    onClick={() => setRenamingFolder(null)}
+                    className="rounded-lg px-2 py-1 text-[10px] font-bold opacity-70 hover:opacity-100"
                   >
-                    <Shuffle className="h-2.5 w-2.5" /> Trộn
+                    Hủy
                   </button>
-                )}
-              </div>
+                </form>
+              )}
+
+              {/* Inline Delete Playlist Confirmation */}
+              {confirmDeleteFolder && confirmDeleteFolder === playlistFilter && (
+                <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-current/10 pt-1.5 text-[10px]">
+                  <span className="font-semibold opacity-85">
+                    Xóa list này?
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFolder(playlistFilter, false)}
+                      className={`rounded-lg border px-2 py-1 font-bold transition ${
+                        isNight
+                          ? 'border-[#5a4230] bg-[#36281f] text-[#f4e8d6] hover:bg-[#463428]'
+                          : 'border-[#d6c09d] bg-[#fdf9f0] text-[#382619] hover:bg-[#efe2cc]'
+                      }`}
+                    >
+                      Chỉ xóa list (giữ bài)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFolder(playlistFilter, true)}
+                      className="rounded-lg bg-[#b8524b] px-2 py-1 font-extrabold text-white hover:bg-[#9c423c]"
+                    >
+                      Xóa cả {filteredUserTracks.length} bài
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteFolder(null)}
+                      className="rounded-lg px-1.5 py-1 font-bold opacity-70 hover:opacity-100"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

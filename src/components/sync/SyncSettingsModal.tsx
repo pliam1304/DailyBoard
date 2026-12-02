@@ -295,17 +295,6 @@ export function SyncSettingsModal({
                 </button>
               </div>
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-[#6E6359]">
-              <span className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5">
-                Local-First Outbox v2
-              </span>
-              <span className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5">
-                Supabase Realtime + RLS
-              </span>
-              <span className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5">
-                Drizzle ORM + Better Auth Layer
-              </span>
-            </div>
             {confirmSignOutUnsynced && pendingOutboxCount > 0 && (
               <p className="mt-2 rounded-xl bg-[#fff3cd] px-3 py-2 text-[11px] font-bold text-[#755118]">
                 ⚠️ Còn {pendingOutboxCount} mục vừa lưu trên máy chưa kịp đồng bộ lên mây. Hãy bấm “Đồng bộ” trước để không sót dữ liệu nhé!
@@ -453,12 +442,12 @@ export function SyncSettingsModal({
                 Bảo vệ dữ liệu & Quyền riêng tư
               </h3>
               <span className="rounded-full bg-[#eef7f0] px-2.5 py-0.5 text-[10px] font-extrabold text-[#245534]">
-                {hasExistingPin ? 'Khóa PIN & AES-256 bật ✓' : 'Tự động xóa GPS ảnh ✓'}
+                {hasExistingPin ? 'Đã bật khóa PIN ✓' : 'Ẩn vị trí ảnh ✓'}
               </span>
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#4b3525]">
-              Ảnh tải lên tự động xóa vị trí GPS. Nội dung khóa PIN được mã hóa AES-256.
+              Ảnh tải lên được ẩn vị trí chụp. Ghi chú riêng tư được bảo vệ bằng mã PIN.
             </p>
 
             <div className="flex flex-wrap items-center justify-between gap-2">

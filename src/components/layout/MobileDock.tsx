@@ -191,7 +191,7 @@ export function MobileDock({
             <Camera className="h-4 w-4 text-[#B86B4B]" strokeWidth={1.75} />
             <span className="font-bold">Ảnh Polaroid</span>
             <span className="text-[11px] opacity-65">
-              Chụp hoặc tải ảnh, lật mặt sau
+              Chụp hoặc chọn ảnh
             </span>
           </button>
 
@@ -222,9 +222,9 @@ export function MobileDock({
             className={`flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left ${tileCls}`}
           >
             <Mic className="h-4 w-4 text-[#B86B4B]" strokeWidth={1.75} />
-            <span className="font-bold">Ghi âm & Tệp nhạc</span>
+            <span className="font-bold">Ghi âm & Âm thanh</span>
             <span className="text-[11px] opacity-65">
-              Thu giọng rõ nét hoặc tải MP3
+              Thu giọng hoặc tải tệp lên
             </span>
           </button>
 

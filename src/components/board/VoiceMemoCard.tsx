@@ -160,11 +160,7 @@ export function VoiceMemoCard({
             <Mic className="h-4 w-4" strokeWidth={1.75} />
           </div>
           <div>
-            <h3 className="text-xs font-bold">Ghi âm & Tệp âm thanh</h3>
-            <p className="text-[10px] opacity-65">
-              Thu trực tiếp (đã tăng âm rõ nét) hoặc tải tệp MP3/M4A/WAV lên tới
-              10MB
-            </p>
+            <h3 className="text-xs font-bold">Ghi âm & Âm thanh</h3>
           </div>
         </div>
         <VisibilityToggle

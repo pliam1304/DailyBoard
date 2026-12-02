@@ -391,11 +391,6 @@ export function NotesAndLetters({
                   ? 'Chỉ mình tôi thấy (riêng tư)'
                   : 'Khóa riêng tư'}
               </span>
-              {journalPin && (
-                <span className="rounded-full bg-[#eef7f0] px-2 py-0.5 text-[10px] font-extrabold text-[#255935]">
-                  AES-256
-                </span>
-              )}
             </label>
 
             {isPrivate && journalPin && !sessionPin && (
@@ -618,7 +613,7 @@ export function NotesAndLetters({
                     <span className="flex items-center gap-1 font-semibold text-[#6c523c]">
                       <Lock className="h-3.5 w-3.5" />
                       {encrypted
-                        ? 'Đã mã hóa bảo mật (AES-256)'
+                        ? 'Nội dung đã khóa bằng PIN'
                         : 'Nội dung riêng tư đang ẩn'}
                     </span>
                     <button
